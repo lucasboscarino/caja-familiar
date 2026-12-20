@@ -957,7 +957,9 @@
               loaded = true;
             }
 
-            // 3. Balance inicial desde "Proyeccion de Ingresos y Egreso"
+            // 3. Balance inicial y movimientos extraordinarios desde "Proyeccion de Ingresos y Egreso"
+            let extraIngCount = 0;
+            let extraGasCount = 0;
             if (wb.Sheets["Proyeccion de Ingresos y Egreso"]) {
               const rows = XLSX.utils.sheet_to_json(wb.Sheets["Proyeccion de Ingresos y Egreso"], { header: 1, defval: "" });
               for (let i = 0; i < Math.min(rows.length, 10); i++) {
@@ -969,6 +971,68 @@
                   break;
                 }
               }
+
+              const monthMap = {
+                "enero": "01", "febrero": "02", "marzo": "03", "abril": "04",
+                "mayo": "05", "junio": "06", "julio": "07", "agosto": "08",
+                "setiembre": "09", "septiembre": "09", "octubre": "10",
+                "noviembre": "11", "diciembre": "12"
+              };
+              const monthPat = /^(enero|febrero|marzo|abril|mayo|junio|julio|agosto|setiembre|septiembre|octubre|noviembre|diciembre)\s+(\d{4})$/i;
+              state.extrasPorMes = {};
+              let currentMonth = null;
+              let inSection = false;
+
+              for (let i = 0; i < rows.length; i++) {
+                const r = rows[i];
+                const c0 = String(r[0] || "").trim();
+                const c0Low = c0.toLowerCase();
+
+                const mmMatch = c0.match(monthPat);
+                if (mmMatch) {
+                  const mm = monthMap[mmMatch[1].toLowerCase()];
+                  const yyyy = mmMatch[2];
+                  currentMonth = yyyy + "-" + mm;
+                  if (!state.extrasPorMes[currentMonth]) {
+                    state.extrasPorMes[currentMonth] = { ingresos: [], gastos: [] };
+                  }
+                  inSection = false;
+                  continue;
+                }
+                if (c0Low === "ingresos") {
+                  inSection = true;
+                  continue;
+                }
+                if (c0Low.startsWith("balance") || c0Low.startsWith("proyeccion")) {
+                  inSection = false;
+                  continue;
+                }
+
+                if (currentMonth && inSection) {
+                  // Ingresos extraordinarios (columnas A y B -> índices 0 y 1)
+                  const ingName = c0;
+                  const ingVal = Number(r[1]);
+                  if (ingName && !isNaN(ingVal) && ingVal !== 0) {
+                    const ingLow = ingName.toLowerCase();
+                    if (!ingLow.includes("honorarios radio paraguay") && !ingLow.includes("honorarios emisoras paraguay")) {
+                      state.extrasPorMes[currentMonth].ingresos.push({ nombre: ingName, monto: ingVal });
+                      extraIngCount++;
+                    }
+                  }
+
+                  // Egresos extraordinarios (columnas D y E -> índices 3 y 4)
+                  const gasName = String(r[3] || "").trim();
+                  const gasVal = Number(r[4]);
+                  if (gasName && !isNaN(gasVal) && gasVal !== 0) {
+                    const gasLow = gasName.toLowerCase();
+                    if (!gasLow.includes("gasto fijo mensual")) {
+                      state.extrasPorMes[currentMonth].gastos.push({ nombre: gasName, monto: gasVal });
+                      extraGasCount++;
+                    }
+                  }
+                }
+              }
+              if (extraIngCount > 0 || extraGasCount > 0) loaded = true;
             }
 
             if (!loaded) {
@@ -978,7 +1042,7 @@
 
             saveState();
             renderAll();
-            alert("Excel importado correctamente: " + state.ingresosFijos.length + " ingresos fijos, " + state.gastosFijos.length + " gastos fijos.");
+            alert("Excel importado: " + state.ingresosFijos.length + " ing. fijos, " + state.gastosFijos.length + " gas. fijos, " + extraIngCount + " ing. extra y " + extraGasCount + " gas. extra.");
           } catch (err) {
             alert("Error al leer el archivo Excel: " + err.message);
           }
