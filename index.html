@@ -1,0 +1,939 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#556B2F" />
+  <link rel="manifest" href="manifest.json" />
+  <title>Flujo & Control Familiar</title>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <style>
+    :root {
+      --bg: #121412;
+      --surface: #1b1e1b;
+      --surface-2: #242924;
+      --border: #2f362f;
+      --text: #eef0ea;
+      --muted: #9aa396;
+      --olive: #6b7f3e;
+      --olive-dark: #4f5f2c;
+      --mustard: #d4a63a;
+      --danger: #d95d5d;
+      --radius: 10px;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+      min-height: 100vh;
+    }
+    header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 18px;
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+    .header-inner {
+      max-width: 1120px;
+      margin: 0 auto;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    h1 {
+      font-size: 1.15rem;
+      font-weight: 700;
+      letter-spacing: 0.2px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    h1 .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--mustard);
+      display: inline-block;
+    }
+    nav {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .tab-btn {
+      background: transparent;
+      color: var(--muted);
+      border: 1px solid var(--border);
+      padding: 7px 13px;
+      border-radius: 8px;
+      font-size: 0.88rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .tab-btn:hover { color: var(--text); border-color: var(--olive); }
+    .tab-btn.active {
+      background: var(--olive);
+      color: #fff;
+      border-color: var(--olive);
+    }
+    main {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 20px 18px 40px;
+    }
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 14px;
+      margin-bottom: 20px;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      margin-bottom: 16px;
+    }
+    .kpi-label { font-size: 0.8rem; color: var(--muted); margin-bottom: 6px; }
+    .kpi-value { font-size: 1.35rem; font-weight: 700; color: var(--text); }
+    .kpi-value.accent { color: var(--mustard); }
+    .kpi-value.pos { color: #8fb858; }
+    .kpi-value.neg { color: var(--danger); }
+    .section-title {
+      font-size: 1rem;
+      font-weight: 600;
+      margin-bottom: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .btn {
+      background: var(--olive);
+      color: #fff;
+      border: none;
+      padding: 8px 13px;
+      border-radius: 7px;
+      font-size: 0.85rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+    .btn:hover { background: var(--olive-dark); }
+    .btn-secondary {
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+    .btn-secondary:hover { border-color: var(--olive); }
+    .btn-mustard {
+      background: var(--mustard);
+      color: #151714;
+      font-weight: 600;
+    }
+    .btn-danger {
+      background: transparent;
+      color: var(--danger);
+      border: 1px solid #4a2a2a;
+      padding: 5px 9px;
+      font-size: 0.8rem;
+    }
+    .btn-danger:hover { background: #3a1f1f; }
+    .btn-sm { padding: 5px 10px; font-size: 0.8rem; }
+    input[type="text"], input[type="month"], select {
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 7px 10px;
+      font-size: 0.88rem;
+      width: 100%;
+    }
+    input:focus, select:focus {
+      outline: none;
+      border-color: var(--mustard);
+    }
+    .num-input { text-align: right; font-variant-numeric: tabular-nums; }
+    .row-form {
+      display: grid;
+      grid-template-columns: 2fr 1.2fr auto;
+      gap: 8px;
+      align-items: center;
+      margin-bottom: 10px;
+    }
+    .row-form-4 {
+      display: grid;
+      grid-template-columns: 1.5fr 1fr 0.8fr 1fr auto;
+      gap: 8px;
+      align-items: center;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.86rem;
+    }
+    th, td {
+      padding: 9px 10px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+    }
+    th { color: var(--muted); font-weight: 600; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.4px; }
+    td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+    .table-wrap { overflow-x: auto; }
+    .detail-row td {
+      background: #161916;
+      padding: 12px 14px;
+    }
+    .detail-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+      gap: 14px;
+    }
+    .item-line {
+      display: grid;
+      grid-template-columns: 1.5fr 1fr auto;
+      gap: 6px;
+      align-items: center;
+      margin-bottom: 6px;
+    }
+    .notice {
+      background: rgba(212, 166, 58, 0.1);
+      border: 1px solid rgba(212, 166, 58, 0.35);
+      color: #f0d792;
+      padding: 10px 14px;
+      border-radius: 8px;
+      font-size: 0.86rem;
+      margin-bottom: 16px;
+    }
+    .io-footer {
+      margin-top: 24px;
+      padding: 14px 16px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .io-footer .io-label {
+      font-size: 0.82rem;
+      color: var(--muted);
+      font-weight: 600;
+    }
+    .io-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .chart-box {
+      width: 100%;
+      height: 210px;
+      margin-top: 6px;
+    }
+    .two-col {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+      gap: 16px;
+    }
+    @media (max-width: 720px) {
+      .row-form, .row-form-4 { grid-template-columns: 1fr; }
+      .item-line { grid-template-columns: 1fr 1fr auto; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="header-inner">
+      <h1><span class="dot"></span> Flujo &amp; Control Familiar</h1>
+      <nav>
+        <button class="tab-btn active" data-tab="resumen">Resumen</button>
+        <button class="tab-btn" data-tab="proyeccion">Proyección 5 años</button>
+        <button class="tab-btn" data-tab="fijos">Fijos mensuales</button>
+        <button class="tab-btn" data-tab="tarjeta">Tarjeta (PDF) vs. Fijos</button>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <!-- TAB 1: RESUMEN -->
+    <section id="tab-resumen" class="tab-panel active">
+      <div id="empty-notice" class="notice">
+        Datos iniciales en 0. Importá tu archivo <strong>.xlsx</strong> o <strong>.json</strong> desde la barra inferior para cargar tus montos reales.
+      </div>
+      <div class="kpi-grid">
+        <div class="card">
+          <div class="kpi-label">Saldo inicial / Mes actual</div>
+          <div id="kpi-saldo-actual" class="kpi-value accent">0 Gs</div>
+        </div>
+        <div class="card">
+          <div class="kpi-label">Ingresos fijos mensuales</div>
+          <div id="kpi-ing-fijos" class="kpi-value pos">0 Gs</div>
+        </div>
+        <div class="card">
+          <div class="kpi-label">Gastos fijos mensuales</div>
+          <div id="kpi-gas-fijos" class="kpi-value neg">0 Gs</div>
+        </div>
+        <div class="card">
+          <div class="kpi-label">Saldo proyectado (Ene 2031)</div>
+          <div id="kpi-saldo-final" class="kpi-value">0 Gs</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="section-title">Evolución del saldo acumulado (Dic 2026 – Ene 2031)</div>
+        <svg id="summary-chart" class="chart-box" viewBox="0 0 900 200" preserveAspectRatio="none"></svg>
+      </div>
+
+      <div class="card">
+        <div class="section-title">Vista rápida: Tarjeta vs. Fijos</div>
+        <div class="kpi-grid" style="margin-bottom:0;">
+          <div>
+            <div class="kpi-label">Gastos tarjeta cargados</div>
+            <div id="kpi-card-total" class="kpi-value">0 Gs</div>
+          </div>
+          <div>
+            <div class="kpi-label">Gastos fijos mensuales</div>
+            <div id="kpi-card-fijos" class="kpi-value">0 Gs</div>
+          </div>
+          <div>
+            <div class="kpi-label">Diferencia (Tarjeta - Fijos)</div>
+            <div id="kpi-card-diff" class="kpi-value">0 Gs</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: PROYECCIÓN 5 AÑOS -->
+    <section id="tab-proyeccion" class="tab-panel">
+      <div class="card">
+        <div class="section-title">Configuración base</div>
+        <div style="max-width:260px;">
+          <label class="kpi-label" style="display:block;">Saldo inicial (Gs)</label>
+          <input type="text" inputmode="numeric" id="saldo-inicial-input" class="num-input" value="0" />
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="section-title">Simulador de cuotas</div>
+        <div class="row-form-4">
+          <input type="text" id="cuota-nombre" placeholder="Concepto (ej. Heladera)" />
+          <input type="text" inputmode="numeric" id="cuota-monto" class="num-input" placeholder="Monto total" />
+          <input type="text" inputmode="numeric" id="cuota-cant" class="num-input" placeholder="Cuotas (ej. 12)" />
+          <input type="month" id="cuota-inicio" value="2027-01" />
+          <button class="btn btn-mustard" id="btn-add-cuota">Agregar cuotas</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="section-title">Proyección mensual (Dic 2026 – Ene 2031)</div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Mes</th>
+                <th class="num">Ingresos</th>
+                <th class="num">Gastos</th>
+                <th class="num">Flujo mes</th>
+                <th class="num">Saldo acumulado</th>
+                <th style="width:120px; text-align:right;">Detalle</th>
+              </tr>
+            </thead>
+            <tbody id="proy-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: FIJOS MENSUALES -->
+    <section id="tab-fijos" class="tab-panel">
+      <div class="two-col">
+        <div class="card">
+          <div class="section-title">Ingresos fijos mensuales</div>
+          <div class="row-form">
+            <input type="text" id="new-ing-nombre" placeholder="Nombre (ej. Honorarios)" />
+            <input type="text" inputmode="numeric" id="new-ing-monto" class="num-input" placeholder="Monto (Gs)" />
+            <button class="btn" id="btn-add-ing">Agregar</button>
+          </div>
+          <div id="list-ing-fijos"></div>
+        </div>
+
+        <div class="card">
+          <div class="section-title">Gastos fijos mensuales</div>
+          <div class="row-form">
+            <input type="text" id="new-gas-nombre" placeholder="Nombre (ej. Alquiler)" />
+            <input type="text" inputmode="numeric" id="new-gas-monto" class="num-input" placeholder="Monto (Gs)" />
+            <button class="btn" id="btn-add-gas">Agregar</button>
+          </div>
+          <div id="list-gas-fijos"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: TARJETA (PDF) VS FIJOS -->
+    <section id="tab-tarjeta" class="tab-panel">
+      <div class="card">
+        <div class="section-title">Resumen de extracto y comparación</div>
+        <div class="row-form">
+          <input type="text" id="card-item-nombre" placeholder="Concepto o gasto del extracto / transferencia" />
+          <input type="text" inputmode="numeric" id="card-item-monto" class="num-input" placeholder="Monto (Gs)" />
+          <button class="btn" id="btn-add-card-item">Agregar</button>
+        </div>
+        <div id="list-card-items" style="margin-top:10px;"></div>
+      </div>
+
+      <div class="card">
+        <div class="section-title">Comparativo contra fijos mensuales</div>
+        <div class="kpi-grid" style="margin-bottom:0;">
+          <div>
+            <div class="kpi-label">Total tarjeta + extras</div>
+            <div id="card-tab-total" class="kpi-value">0 Gs</div>
+          </div>
+          <div>
+            <div class="kpi-label">Total gastos fijos</div>
+            <div id="card-tab-fijos" class="kpi-value">0 Gs</div>
+          </div>
+          <div>
+            <div class="kpi-label">Diferencia</div>
+            <div id="card-tab-diff" class="kpi-value">0 Gs</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- COMMON IMPORT/EXPORT FOOTER -->
+    <footer class="io-footer">
+      <div class="io-label">Importar / Exportar respaldo local</div>
+      <div class="io-actions">
+        <label class="btn btn-secondary btn-sm" style="display:inline-flex;align-items:center;">
+          Importar .xlsx / .json
+          <input type="file" id="file-import" accept=".xlsx,.xls,.json" style="display:none;" />
+        </label>
+        <button class="btn btn-secondary btn-sm" id="btn-export-xlsx">Exportar .xlsx</button>
+        <button class="btn btn-secondary btn-sm" id="btn-export-json">Exportar .json</button>
+        <button class="btn btn-secondary btn-sm" id="btn-export-csv">Exportar .csv</button>
+      </div>
+    </footer>
+  </main>
+
+  <script>
+    const STORAGE_KEY = "flujo_familiar_v1";
+    const MONTH_NAMES = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
+
+    function generateMonths() {
+      const list = [];
+      let y = 2026, m = 11; // Dec 2026 (0-indexed)
+      while (y < 2031 || (y === 2031 && m === 0)) {
+        const key = `${y}-${String(m + 1).padStart(2, "0")}`;
+        list.push({ key, label: `${MONTH_NAMES[m]} ${y}` });
+        m++;
+        if (m > 11) { m = 0; y++; }
+      }
+      return list;
+    }
+    const MONTHS = generateMonths();
+
+    function defaultState() {
+      return {
+        saldoInicial: 0,
+        ingresosFijos: [],
+        gastosFijos: [],
+        extrasPorMes: {},
+        tarjetaItems: []
+      };
+    }
+
+    let state = defaultState();
+    let expandedMonth = null;
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) state = Object.assign(defaultState(), JSON.parse(raw));
+      } catch (e) {}
+    }
+
+    function saveState() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    }
+
+    function formatDots(val) {
+      const num = Number(val) || 0;
+      const sign = num < 0 ? "-" : "";
+      const abs = Math.round(Math.abs(num)).toString();
+      return sign + abs.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+    }
+
+    function parseDots(str) {
+      if (typeof str === "number") return str;
+      const clean = String(str || "").replace(/\./g, "").replace(/[^0-9-]/g, "");
+      return parseInt(clean, 10) || 0;
+    }
+
+    function attachDotFormat(el, onChange) {
+      el.addEventListener("input", () => {
+        const raw = el.value.replace(/[^0-9-]/g, "");
+        const num = parseInt(raw, 10);
+        el.value = isNaN(num) ? "" : formatDots(num);
+        if (onChange) onChange(isNaN(num) ? 0 : num);
+      });
+    }
+
+    function computeProjection() {
+      const ingFijo = state.ingresosFijos.reduce((a, b) => a + (Number(b.monto) || 0), 0);
+      const gasFijo = state.gastosFijos.reduce((a, b) => a + (Number(b.monto) || 0), 0);
+      let saldo = Number(state.saldoInicial) || 0;
+      const rows = MONTHS.map(m => {
+        const ext = state.extrasPorMes[m.key] || { ingresos: [], gastos: [] };
+        const ingExt = (ext.ingresos || []).reduce((a, b) => a + (Number(b.monto) || 0), 0);
+        const gasExt = (ext.gastos || []).reduce((a, b) => a + (Number(b.monto) || 0), 0);
+        const totalIng = ingFijo + ingExt;
+        const totalGas = gasFijo + gasExt;
+        const flujo = totalIng - totalGas;
+        saldo += flujo;
+        return { key: m.key, label: m.label, ingFijo, gasFijo, ingExt, gasExt, totalIng, totalGas, flujo, saldo };
+      });
+      return { ingFijo, gasFijo, rows };
+    }
+
+    function renderResumen() {
+      const { ingFijo, gasFijo, rows } = computeProjection();
+      const hasData = state.saldoInicial !== 0 || state.ingresosFijos.length > 0 || state.gastosFijos.length > 0 || Object.keys(state.extrasPorMes).length > 0;
+      document.getElementById("empty-notice").style.display = hasData ? "none" : "block";
+
+      document.getElementById("kpi-saldo-actual").textContent = `${formatDots(state.saldoInicial)} Gs`;
+      document.getElementById("kpi-ing-fijos").textContent = `${formatDots(ingFijo)} Gs`;
+      document.getElementById("kpi-gas-fijos").textContent = `${formatDots(gasFijo)} Gs`;
+      const finalSaldo = rows.length ? rows[rows.length - 1].saldo : 0;
+      const finalEl = document.getElementById("kpi-saldo-final");
+      finalEl.textContent = `${formatDots(finalSaldo)} Gs`;
+      finalEl.className = "kpi-value " + (finalSaldo >= 0 ? "pos" : "neg");
+
+      const cardTotal = state.tarjetaItems.reduce((a, b) => a + (Number(b.monto) || 0), 0);
+      const diff = cardTotal - gasFijo;
+      document.getElementById("kpi-card-total").textContent = `${formatDots(cardTotal)} Gs`;
+      document.getElementById("kpi-card-fijos").textContent = `${formatDots(gasFijo)} Gs`;
+      document.getElementById("kpi-card-diff").textContent = `${formatDots(diff)} Gs`;
+
+      renderChart(rows);
+    }
+
+    function renderChart(rows) {
+      const svg = document.getElementById("summary-chart");
+      if (!rows.length) { svg.innerHTML = ""; return; }
+      const vals = rows.map(r => r.saldo);
+      const minV = Math.min(0, ...vals);
+      const maxV = Math.max(1, ...vals);
+      const range = maxV - minV || 1;
+      const w = 900, h = 200, pad = 20;
+      const pts = rows.map((r, i) => {
+        const x = pad + (i / (rows.length - 1)) * (w - pad * 2);
+        const y = h - pad - ((r.saldo - minV) / range) * (h - pad * 2);
+        return `${x.toFixed(1)},${y.toFixed(1)}`;
+      }).join(" ");
+      const zeroY = h - pad - ((0 - minV) / range) * (h - pad * 2);
+      svg.innerHTML = `
+        <line x1="${pad}" y1="${zeroY}" x2="${w - pad}" y2="${zeroY}" stroke="#2f362f" stroke-dasharray="4 4" />
+        <polyline fill="none" stroke="#d4a63a" stroke-width="2.5" points="${pts}" />
+      `;
+    }
+
+    function renderFijos() {
+      const ingBox = document.getElementById("list-ing-fijos");
+      ingBox.innerHTML = state.ingresosFijos.map((item, idx) => `
+        <div class="item-line">
+          <input type="text" value="${item.nombre.replace(/"/g, '&quot;')}" data-type="ing" data-idx="${idx}" data-field="nombre" />
+          <input type="text" inputmode="numeric" class="num-input" value="${formatDots(item.monto)}" data-type="ing" data-idx="${idx}" data-field="monto" />
+          <button class="btn btn-danger" data-del="ing" data-idx="${idx}">Eliminar</button>
+        </div>
+      `).join("");
+
+      const gasBox = document.getElementById("list-gas-fijos");
+      gasBox.innerHTML = state.gastosFijos.map((item, idx) => `
+        <div class="item-line">
+          <input type="text" value="${item.nombre.replace(/"/g, '&quot;')}" data-type="gas" data-idx="${idx}" data-field="nombre" />
+          <input type="text" inputmode="numeric" class="num-input" value="${formatDots(item.monto)}" data-type="gas" data-idx="${idx}" data-field="monto" />
+          <button class="btn btn-danger" data-del="gas" data-idx="${idx}">Eliminar</button>
+        </div>
+      `).join("");
+
+      document.querySelectorAll("#list-ing-fijos input, #list-gas-fijos input").forEach(inp => {
+        const type = inp.dataset.type;
+        const idx = Number(inp.dataset.idx);
+        const field = inp.dataset.field;
+        const arr = type === "ing" ? state.ingresosFijos : state.gastosFijos;
+        if (field === "monto") {
+          attachDotFormat(inp, (val) => {
+            arr[idx].monto = val;
+            saveState();
+            renderResumen();
+            renderProyeccion();
+            renderTarjeta();
+          });
+        } else {
+          inp.addEventListener("input", () => {
+            arr[idx].nombre = inp.value;
+            saveState();
+          });
+        }
+      });
+
+      document.querySelectorAll("[data-del]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const type = btn.dataset.del;
+          const idx = Number(btn.dataset.idx);
+          if (type === "ing") state.ingresosFijos.splice(idx, 1);
+          else state.gastosFijos.splice(idx, 1);
+          saveState();
+          renderAll();
+        });
+      });
+    }
+
+    function ensureMonthExtra(key) {
+      if (!state.extrasPorMes[key]) state.extrasPorMes[key] = { ingresos: [], gastos: [] };
+      return state.extrasPorMes[key];
+    }
+
+    function renderProyeccion() {
+      document.getElementById("saldo-inicial-input").value = formatDots(state.saldoInicial);
+      const { rows } = computeProjection();
+      const tbody = document.getElementById("proy-tbody");
+      tbody.innerHTML = "";
+      rows.forEach(r => {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td>${r.label}</td>
+          <td class="num">${formatDots(r.totalIng)}</td>
+          <td class="num">${formatDots(r.totalGas)}</td>
+          <td class="num" style="color:${r.flujo >= 0 ? '#8fb858' : '#d95d5d'}">${formatDots(r.flujo)}</td>
+          <td class="num" style="font-weight:600; color:${r.saldo >= 0 ? '#eef0ea' : '#d95d5d'}">${formatDots(r.saldo)}</td>
+          <td style="text-align:right;">
+            <button class="btn btn-secondary btn-sm" data-toggle="${r.key}">${expandedMonth === r.key ? "Cerrar" : "Ver detalle"}</button>
+          </td>
+        `;
+        tbody.appendChild(tr);
+
+        if (expandedMonth === r.key) {
+          const ext = ensureMonthExtra(r.key);
+          const dtr = document.createElement("tr");
+          dtr.className = "detail-row";
+          dtr.innerHTML = `
+            <td colspan="6">
+              <div class="detail-grid">
+                <div>
+                  <div class="kpi-label" style="margin-bottom:6px;">Ingresos extra en ${r.label}</div>
+                  ${ext.ingresos.map((it, i) => `
+                    <div class="item-line">
+                      <input type="text" value="${it.nombre.replace(/"/g, '&quot;')}" data-ext-month="${r.key}" data-ext-type="ingresos" data-ext-idx="${i}" data-ext-field="nombre" />
+                      <input type="text" inputmode="numeric" class="num-input" value="${formatDots(it.monto)}" data-ext-month="${r.key}" data-ext-type="ingresos" data-ext-idx="${i}" data-ext-field="monto" />
+                      <button class="btn btn-danger" data-ext-del="${r.key}" data-ext-type="ingresos" data-ext-idx="${i}">×</button>
+                    </div>
+                  `).join("")}
+                  <div class="item-line" style="margin-top:8px;">
+                    <input type="text" placeholder="Nuevo ingreso" id="add-ing-name-${r.key}" />
+                    <input type="text" inputmode="numeric" class="num-input" placeholder="Monto" id="add-ing-amt-${r.key}" />
+                    <button class="btn btn-sm" data-ext-add="${r.key}" data-ext-type="ingresos">+</button>
+                  </div>
+                </div>
+
+                <div>
+                  <div class="kpi-label" style="margin-bottom:6px;">Gastos extra / cuotas en ${r.label}</div>
+                  ${ext.gastos.map((it, i) => `
+                    <div class="item-line">
+                      <input type="text" value="${it.nombre.replace(/"/g, '&quot;')}" data-ext-month="${r.key}" data-ext-type="gastos" data-ext-idx="${i}" data-ext-field="nombre" />
+                      <input type="text" inputmode="numeric" class="num-input" value="${formatDots(it.monto)}" data-ext-month="${r.key}" data-ext-type="gastos" data-ext-idx="${i}" data-ext-field="monto" />
+                      <button class="btn btn-danger" data-ext-del="${r.key}" data-ext-type="gastos" data-ext-idx="${i}">×</button>
+                    </div>
+                  `).join("")}
+                  <div class="item-line" style="margin-top:8px;">
+                    <input type="text" placeholder="Nuevo gasto" id="add-gas-name-${r.key}" />
+                    <input type="text" inputmode="numeric" class="num-input" placeholder="Monto" id="add-gas-amt-${r.key}" />
+                    <button class="btn btn-sm" data-ext-add="${r.key}" data-ext-type="gastos">+</button>
+                  </div>
+                </div>
+              </div>
+            </td>
+          `;
+          tbody.appendChild(dtr);
+        }
+      });
+
+      tbody.querySelectorAll("[data-toggle]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const k = btn.dataset.toggle;
+          expandedMonth = expandedMonth === k ? null : k;
+          renderProyeccion();
+        });
+      });
+
+      tbody.querySelectorAll("[id^='add-ing-amt-'], [id^='add-gas-amt-']").forEach(inp => attachDotFormat(inp));
+
+      tbody.querySelectorAll("[data-ext-add]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const key = btn.dataset.extAdd;
+          const type = btn.dataset.extType;
+          const prefix = type === "ingresos" ? "add-ing" : "add-gas";
+          const nombre = document.getElementById(`${prefix}-name-${key}`).value.trim() || "Ítem";
+          const monto = parseDots(document.getElementById(`${prefix}-amt-${key}`).value);
+          ensureMonthExtra(key)[type].push({ nombre, monto });
+          saveState();
+          renderAll();
+        });
+      });
+
+      tbody.querySelectorAll("[data-ext-del]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const key = btn.dataset.extDel;
+          const type = btn.dataset.extType;
+          const idx = Number(btn.dataset.extIdx);
+          ensureMonthExtra(key)[type].splice(idx, 1);
+          saveState();
+          renderAll();
+        });
+      });
+
+      tbody.querySelectorAll("[data-ext-month]").forEach(inp => {
+        const key = inp.dataset.extMonth;
+        const type = inp.dataset.extType;
+        const idx = Number(inp.dataset.extIdx);
+        const field = inp.dataset.extField;
+        if (field === "monto") {
+          attachDotFormat(inp, (val) => {
+            ensureMonthExtra(key)[type][idx].monto = val;
+            saveState();
+            renderResumen();
+          });
+        } else {
+          inp.addEventListener("input", () => {
+            ensureMonthExtra(key)[type][idx].nombre = inp.value;
+            saveState();
+          });
+        }
+      });
+    }
+
+    function renderTarjeta() {
+      const box = document.getElementById("list-card-items");
+      box.innerHTML = state.tarjetaItems.map((it, idx) => `
+        <div class="item-line">
+          <input type="text" value="${it.nombre.replace(/"/g, '&quot;')}" data-card-idx="${idx}" data-card-field="nombre" />
+          <input type="text" inputmode="numeric" class="num-input" value="${formatDots(it.monto)}" data-card-idx="${idx}" data-card-field="monto" />
+          <button class="btn btn-danger" data-card-del="${idx}">Eliminar</button>
+        </div>
+      `).join("");
+
+      box.querySelectorAll("input").forEach(inp => {
+        const idx = Number(inp.dataset.cardIdx);
+        const field = inp.dataset.cardField;
+        if (field === "monto") {
+          attachDotFormat(inp, (val) => {
+            state.tarjetaItems[idx].monto = val;
+            saveState();
+            renderTarjetaTotals();
+            renderResumen();
+          });
+        } else {
+          inp.addEventListener("input", () => {
+            state.tarjetaItems[idx].nombre = inp.value;
+            saveState();
+          });
+        }
+      });
+
+      box.querySelectorAll("[data-card-del]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          state.tarjetaItems.splice(Number(btn.dataset.cardDel), 1);
+          saveState();
+          renderAll();
+        });
+      });
+
+      renderTarjetaTotals();
+    }
+
+    function renderTarjetaTotals() {
+      const totalCard = state.tarjetaItems.reduce((a, b) => a + (Number(b.monto) || 0), 0);
+      const totalFijos = state.gastosFijos.reduce((a, b) => a + (Number(b.monto) || 0), 0);
+      const diff = totalCard - totalFijos;
+      document.getElementById("card-tab-total").textContent = `${formatDots(totalCard)} Gs`;
+      document.getElementById("card-tab-fijos").textContent = `${formatDots(totalFijos)} Gs`;
+      document.getElementById("card-tab-diff").textContent = `${formatDots(diff)} Gs`;
+    }
+
+    function renderAll() {
+      renderResumen();
+      renderProyeccion();
+      renderFijos();
+      renderTarjeta();
+    }
+
+    // Tabs
+    document.querySelectorAll(".tab-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+        document.querySelectorAll(".tab-panel").forEach(p => p.classList.remove("active"));
+        btn.classList.add("active");
+        document.getElementById(`tab-${btn.dataset.tab}`).classList.add("active");
+      });
+    });
+
+    // Inputs setup
+    attachDotFormat(document.getElementById("saldo-inicial-input"), (val) => {
+      state.saldoInicial = val;
+      saveState();
+      renderResumen();
+      renderProyeccion();
+    });
+    attachDotFormat(document.getElementById("new-ing-monto"));
+    attachDotFormat(document.getElementById("new-gas-monto"));
+    attachDotFormat(document.getElementById("cuota-monto"));
+    attachDotFormat(document.getElementById("cuota-cant"));
+    attachDotFormat(document.getElementById("card-item-monto"));
+
+    document.getElementById("btn-add-ing").addEventListener("click", () => {
+      const nombre = document.getElementById("new-ing-nombre").value.trim() || "Ingreso fijo";
+      const monto = parseDots(document.getElementById("new-ing-monto").value);
+      state.ingresosFijos.push({ nombre, monto });
+      document.getElementById("new-ing-nombre").value = "";
+      document.getElementById("new-ing-monto").value = "";
+      saveState();
+      renderAll();
+    });
+
+    document.getElementById("btn-add-gas").addEventListener("click", () => {
+      const nombre = document.getElementById("new-gas-nombre").value.trim() || "Gasto fijo";
+      const monto = parseDots(document.getElementById("new-gas-monto").value);
+      state.gastosFijos.push({ nombre, monto });
+      document.getElementById("new-gas-nombre").value = "";
+      document.getElementById("new-gas-monto").value = "";
+      saveState();
+      renderAll();
+    });
+
+    document.getElementById("btn-add-cuota").addEventListener("click", () => {
+      const nombre = document.getElementById("cuota-nombre").value.trim() || "Compra en cuotas";
+      const total = parseDots(document.getElementById("cuota-monto").value);
+      const cuotas = Math.max(1, parseDots(document.getElementById("cuota-cant").value));
+      const inicio = document.getElementById("cuota-inicio").value || "2027-01";
+      const cuotaVal = Math.round(total / cuotas);
+      const startIdx = MONTHS.findIndex(m => m.key === inicio);
+      if (startIdx >= 0) {
+        for (let i = 0; i < cuotas && (startIdx + i) < MONTHS.length; i++) {
+          const mk = MONTHS[startIdx + i].key;
+          ensureMonthExtra(mk).gastos.push({ nombre: `${nombre} (${i + 1}/${cuotas})`, monto: cuotaVal });
+        }
+      }
+      document.getElementById("cuota-nombre").value = "";
+      document.getElementById("cuota-monto").value = "";
+      document.getElementById("cuota-cant").value = "";
+      saveState();
+      renderAll();
+    });
+
+    document.getElementById("btn-add-card-item").addEventListener("click", () => {
+      const nombre = document.getElementById("card-item-nombre").value.trim() || "Gasto tarjeta";
+      const monto = parseDots(document.getElementById("card-item-monto").value);
+      state.tarjetaItems.push({ nombre, monto });
+      document.getElementById("card-item-nombre").value = "";
+      document.getElementById("card-item-monto").value = "";
+      saveState();
+      renderAll();
+    });
+
+    // Export / Import
+    function downloadFile(filename, content, type) {
+      const blob = new Blob([content], { type });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    document.getElementById("btn-export-json").addEventListener("click", () => {
+      downloadFile("flujo-familiar-respaldo.json", JSON.stringify(state, null, 2), "application/json");
+    });
+
+    document.getElementById("btn-export-csv").addEventListener("click", () => {
+      const { rows } = computeProjection();
+      const lines = ["Mes,Ingresos,Gastos,Flujo,Saldo"];
+      rows.forEach(r => lines.push(`${r.label},${r.totalIng},${r.totalGas},${r.flujo},${r.saldo}`));
+      downloadFile("flujo-familiar-proyeccion.csv", lines.join("\n"), "text/csv;charset=utf-8;");
+    });
+
+    document.getElementById("btn-export-xlsx").addEventListener("click", () => {
+      if (typeof XLSX === "undefined") { alert("Librería XLSX no disponible sin conexión."); return; }
+      const wb = XLSX.utils.book_new();
+      const { rows } = computeProjection();
+      const wsProy = XLSX.utils.json_to_sheet(rows.map(r => ({
+        Mes: r.label, Ingresos: r.totalIng, Gastos: r.totalGas, Flujo: r.flujo, Saldo: r.saldo
+      })));
+      XLSX.utils.book_append_sheet(wb, wsProy, "Proyeccion");
+      const fijosRows = [
+        ...state.ingresosFijos.map(i => ({ Tipo: "Ingreso", Nombre: i.nombre, Monto: i.monto })),
+        ...state.gastosFijos.map(g => ({ Tipo: "Gasto", Nombre: g.nombre, Monto: g.monto }))
+      ];
+      const wsFijos = XLSX.utils.json_to_sheet(fijosRows.length ? fijosRows : [{ Tipo: "", Nombre: "", Monto: 0 }]);
+      XLSX.utils.book_append_sheet(wb, wsFijos, "Fijos");
+      XLSX.writeFile(wb, "flujo-familiar.xlsx");
+    });
+
+    document.getElementById("file-import").addEventListener("change", (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const ext = file.name.split(".").pop().toLowerCase();
+      if (ext === "json") {
+        const reader = new FileReader();
+        reader.onload = () => {
+          try {
+            state = Object.assign(defaultState(), JSON.parse(reader.result));
+            saveState();
+            renderAll();
+          } catch (err) { alert("Error al leer el archivo JSON."); }
+        };
+        reader.readAsText(file);
+      } else if (ext === "xlsx" || ext === "xls") {
+        const reader = new FileReader();
+        reader.onload = () => {
+          try {
+            const wb = XLSX.read(new Uint8Array(reader.result), { type: "array" });
+            const fijosSheet = wb.Sheets["Fijos"];
+            if (fijosSheet) {
+              const data = XLSX.utils.sheet_to_json(fijosSheet);
+              state.ingresosFijos = [];
+              state.gastosFijos = [];
+              data.forEach(row => {
+                const tipo = String(row.Tipo || "").toLowerCase();
+                const nombre = String(row.Nombre || "");
+                const monto = Number(row.Monto) || 0;
+                if (tipo.includes("ing")) state.ingresosFijos.push({ nombre, monto });
+                else if (tipo.includes("gas")) state.gastosFijos.push({ nombre, monto });
+              });
+            }
+            saveState();
+            renderAll();
+          } catch (err) { alert("Error al leer el archivo Excel."); }
+        };
+        reader.readAsArrayBuffer(file);
+      }
+      e.target.value = "";
+    });
+
+    loadState();
+    renderAll();
+  </script>
+</body>
+</html>

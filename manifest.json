@@ -1,0 +1,10 @@
+{
+  "name": "Flujo & Control Familiar",
+  "short_name": "Flujo Familiar",
+  "description": "Control financiero familiar local: proyección a 5 años, fijos mensuales y comparación de tarjeta vs. fijos.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#141614",
+  "theme_color": "#556B2F",
+  "icons": []
+}
