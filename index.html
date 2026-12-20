@@ -563,4 +563,433 @@
       gasBox.innerHTML = state.gastosFijos.map((item, idx) => `
         <div class="item-line">
           <input type="text" value="${item.nombre.replace(/"/g, '&quot;')}" data-type="gas" data-idx="${idx}" data-field="nombre" />
-          <input type="text" inputmode="numeric" class="num-input" value="${formatDots(item.monto)}" data-type="gas" data-idx="${idx}" data-field
+          <input type="text" inputmode="numeric" class="num-input" value="${formatDots(item.monto)}" data-type="gas" data-idx="${idx}" data-field="monto" />
+          <button class="btn btn-danger" data-del="gas" data-idx="${idx}">Eliminar</button>
+        </div>
+      `).join("");
+
+      document.querySelectorAll("#list-ing-fijos input, #list-gas-fijos input").forEach(inp => {
+        const type = inp.dataset.type;
+        const idx = Number(inp.dataset.idx);
+        const field = inp.dataset.field;
+        const arr = type === "ing" ? state.ingresosFijos : state.gastosFijos;
+        if (field === "monto") {
+          attachDotFormat(inp, (val) => {
+            arr[idx].monto = val;
+            saveState();
+            renderResumen();
+            renderProyeccion();
+            renderTarjeta();
+          });
+        } else {
+          inp.addEventListener("input", () => {
+            arr[idx].nombre = inp.value;
+            saveState();
+          });
+        }
+      });
+
+      document.querySelectorAll("[data-del]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const type = btn.dataset.del;
+          const idx = Number(btn.dataset.idx);
+          if (type === "ing") state.ingresosFijos.splice(idx, 1);
+          else state.gastosFijos.splice(idx, 1);
+          saveState();
+          renderAll();
+        });
+      });
+    }
+
+    function ensureMonthExtra(key) {
+      if (!state.extrasPorMes[key]) state.extrasPorMes[key] = { ingresos: [], gastos: [] };
+      return state.extrasPorMes[key];
+    }
+
+    function renderProyeccion() {
+      document.getElementById("saldo-inicial-input").value = formatDots(state.saldoInicial);
+      const { rows } = computeProjection();
+      const tbody = document.getElementById("proy-tbody");
+      tbody.innerHTML = "";
+      rows.forEach(r => {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td>${r.label}</td>
+          <td class="num">${formatDots(r.totalIng)}</td>
+          <td class="num">${formatDots(r.totalGas)}</td>
+          <td class="num" style="color:${r.flujo >= 0 ? '#8fb858' : '#d95d5d'}">${formatDots(r.flujo)}</td>
+          <td class="num" style="font-weight:600; color:${r.saldo >= 0 ? '#eef0ea' : '#d95d5d'}">${formatDots(r.saldo)}</td>
+          <td style="text-align:right;">
+            <button class="btn btn-secondary btn-sm" data-toggle="${r.key}">${expandedMonth === r.key ? "Cerrar" : "Ver detalle"}</button>
+          </td>
+        `;
+        tbody.appendChild(tr);
+
+        if (expandedMonth === r.key) {
+          const ext = ensureMonthExtra(r.key);
+          const dtr = document.createElement("tr");
+          dtr.className = "detail-row";
+          dtr.innerHTML = `
+            <td colspan="6">
+              <div class="detail-grid">
+                <div>
+                  <div class="kpi-label" style="margin-bottom:6px;">Ingresos extra en ${r.label}</div>
+                  ${ext.ingresos.map((it, i) => `
+                    <div class="item-line">
+                      <input type="text" value="${it.nombre.replace(/"/g, '&quot;')}" data-ext-month="${r.key}" data-ext-type="ingresos" data-ext-idx="${i}" data-ext-field="nombre" />
+                      <input type="text" inputmode="numeric" class="num-input" value="${formatDots(it.monto)}" data-ext-month="${r.key}" data-ext-type="ingresos" data-ext-idx="${i}" data-ext-field="monto" />
+                      <button class="btn btn-danger" data-ext-del="${r.key}" data-ext-type="ingresos" data-ext-idx="${i}">×</button>
+                    </div>
+                  `).join("")}
+                  <div class="item-line" style="margin-top:8px;">
+                    <input type="text" placeholder="Nuevo ingreso" id="add-ing-name-${r.key}" />
+                    <input type="text" inputmode="numeric" class="num-input" placeholder="Monto" id="add-ing-amt-${r.key}" />
+                    <button class="btn btn-sm" data-ext-add="${r.key}" data-ext-type="ingresos">+</button>
+                  </div>
+                </div>
+
+                <div>
+                  <div class="kpi-label" style="margin-bottom:6px;">Gastos extra / cuotas en ${r.label}</div>
+                  ${ext.gastos.map((it, i) => `
+                    <div class="item-line">
+                      <input type="text" value="${it.nombre.replace(/"/g, '&quot;')}" data-ext-month="${r.key}" data-ext-type="gastos" data-ext-idx="${i}" data-ext-field="nombre" />
+                      <input type="text" inputmode="numeric" class="num-input" value="${formatDots(it.monto)}" data-ext-month="${r.key}" data-ext-type="gastos" data-ext-idx="${i}" data-ext-field="monto" />
+                      <button class="btn btn-danger" data-ext-del="${r.key}" data-ext-type="gastos" data-ext-idx="${i}">×</button>
+                    </div>
+                  `).join("")}
+                  <div class="item-line" style="margin-top:8px;">
+                    <input type="text" placeholder="Nuevo gasto" id="add-gas-name-${r.key}" />
+                    <input type="text" inputmode="numeric" class="num-input" placeholder="Monto" id="add-gas-amt-${r.key}" />
+                    <button class="btn btn-sm" data-ext-add="${r.key}" data-ext-type="gastos">+</button>
+                  </div>
+                </div>
+              </div>
+            </td>
+          `;
+          tbody.appendChild(dtr);
+        }
+      });
+
+      tbody.querySelectorAll("[data-toggle]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const k = btn.dataset.toggle;
+          expandedMonth = expandedMonth === k ? null : k;
+          renderProyeccion();
+        });
+      });
+
+      tbody.querySelectorAll("[id^='add-ing-amt-'], [id^='add-gas-amt-']").forEach(inp => attachDotFormat(inp));
+
+      tbody.querySelectorAll("[data-ext-add]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const key = btn.dataset.extAdd;
+          const type = btn.dataset.extType;
+          const prefix = type === "ingresos" ? "add-ing" : "add-gas";
+          const nombre = document.getElementById(`${prefix}-name-${key}`).value.trim() || "Ítem";
+          const monto = parseDots(document.getElementById(`${prefix}-amt-${key}`).value);
+          ensureMonthExtra(key)[type].push({ nombre, monto });
+          saveState();
+          renderAll();
+        });
+      });
+
+      tbody.querySelectorAll("[data-ext-del]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const key = btn.dataset.extDel;
+          const type = btn.dataset.extType;
+          const idx = Number(btn.dataset.extIdx);
+          ensureMonthExtra(key)[type].splice(idx, 1);
+          saveState();
+          renderAll();
+        });
+      });
+
+      tbody.querySelectorAll("[data-ext-month]").forEach(inp => {
+        const key = inp.dataset.extMonth;
+        const type = inp.dataset.extType;
+        const idx = Number(inp.dataset.extIdx);
+        const field = inp.dataset.extField;
+        if (field === "monto") {
+          attachDotFormat(inp, (val) => {
+            ensureMonthExtra(key)[type][idx].monto = val;
+            saveState();
+            renderResumen();
+          });
+        } else {
+          inp.addEventListener("input", () => {
+            ensureMonthExtra(key)[type][idx].nombre = inp.value;
+            saveState();
+          });
+        }
+      });
+    }
+
+    function renderTarjeta() {
+      const box = document.getElementById("list-card-items");
+      box.innerHTML = state.tarjetaItems.map((it, idx) => `
+        <div class="item-line">
+          <input type="text" value="${it.nombre.replace(/"/g, '&quot;')}" data-card-idx="${idx}" data-card-field="nombre" />
+          <input type="text" inputmode="numeric" class="num-input" value="${formatDots(it.monto)}" data-card-idx="${idx}" data-card-field="monto" />
+          <button class="btn btn-danger" data-card-del="${idx}">Eliminar</button>
+        </div>
+      `).join("");
+
+      box.querySelectorAll("input").forEach(inp => {
+        const idx = Number(inp.dataset.cardIdx);
+        const field = inp.dataset.cardField;
+        if (field === "monto") {
+          attachDotFormat(inp, (val) => {
+            state.tarjetaItems[idx].monto = val;
+            saveState();
+            renderTarjetaTotals();
+            renderResumen();
+          });
+        } else {
+          inp.addEventListener("input", () => {
+            state.tarjetaItems[idx].nombre = inp.value;
+            saveState();
+          });
+        }
+      });
+
+      box.querySelectorAll("[data-card-del]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          state.tarjetaItems.splice(Number(btn.dataset.cardDel), 1);
+          saveState();
+          renderAll();
+        });
+      });
+
+      renderTarjetaTotals();
+    }
+
+    function renderTarjetaTotals() {
+      const totalCard = state.tarjetaItems.reduce((a, b) => a + (Number(b.monto) || 0), 0);
+      const totalFijos = state.gastosFijos.reduce((a, b) => a + (Number(b.monto) || 0), 0);
+      const diff = totalCard - totalFijos;
+      document.getElementById("card-tab-total").textContent = `${formatDots(totalCard)} Gs`;
+      document.getElementById("card-tab-fijos").textContent = `${formatDots(totalFijos)} Gs`;
+      document.getElementById("card-tab-diff").textContent = `${formatDots(diff)} Gs`;
+    }
+
+    function renderAll() {
+      renderResumen();
+      renderProyeccion();
+      renderFijos();
+      renderTarjeta();
+    }
+
+    // Tabs
+    document.querySelectorAll(".tab-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+        document.querySelectorAll(".tab-panel").forEach(p => p.classList.remove("active"));
+        btn.classList.add("active");
+        document.getElementById(`tab-${btn.dataset.tab}`).classList.add("active");
+      });
+    });
+
+    // Inputs setup
+    attachDotFormat(document.getElementById("saldo-inicial-input"), (val) => {
+      state.saldoInicial = val;
+      saveState();
+      renderResumen();
+      renderProyeccion();
+    });
+    attachDotFormat(document.getElementById("new-ing-monto"));
+    attachDotFormat(document.getElementById("new-gas-monto"));
+    attachDotFormat(document.getElementById("cuota-monto"));
+    attachDotFormat(document.getElementById("cuota-cant"));
+    attachDotFormat(document.getElementById("card-item-monto"));
+
+    document.getElementById("btn-add-ing").addEventListener("click", () => {
+      const nombre = document.getElementById("new-ing-nombre").value.trim() || "Ingreso fijo";
+      const monto = parseDots(document.getElementById("new-ing-monto").value);
+      state.ingresosFijos.push({ nombre, monto });
+      document.getElementById("new-ing-nombre").value = "";
+      document.getElementById("new-ing-monto").value = "";
+      saveState();
+      renderAll();
+    });
+
+    document.getElementById("btn-add-gas").addEventListener("click", () => {
+      const nombre = document.getElementById("new-gas-nombre").value.trim() || "Gasto fijo";
+      const monto = parseDots(document.getElementById("new-gas-monto").value);
+      state.gastosFijos.push({ nombre, monto });
+      document.getElementById("new-gas-nombre").value = "";
+      document.getElementById("new-gas-monto").value = "";
+      saveState();
+      renderAll();
+    });
+
+    document.getElementById("btn-add-cuota").addEventListener("click", () => {
+      const nombre = document.getElementById("cuota-nombre").value.trim() || "Compra en cuotas";
+      const total = parseDots(document.getElementById("cuota-monto").value);
+      const cuotas = Math.max(1, parseDots(document.getElementById("cuota-cant").value));
+      const inicio = document.getElementById("cuota-inicio").value || "2027-01";
+      const cuotaVal = Math.round(total / cuotas);
+      const startIdx = MONTHS.findIndex(m => m.key === inicio);
+      if (startIdx >= 0) {
+        for (let i = 0; i < cuotas && (startIdx + i) < MONTHS.length; i++) {
+          const mk = MONTHS[startIdx + i].key;
+          ensureMonthExtra(mk).gastos.push({ nombre: `${nombre} (${i + 1}/${cuotas})`, monto: cuotaVal });
+        }
+      }
+      document.getElementById("cuota-nombre").value = "";
+      document.getElementById("cuota-monto").value = "";
+      document.getElementById("cuota-cant").value = "";
+      saveState();
+      renderAll();
+    });
+
+    document.getElementById("btn-add-card-item").addEventListener("click", () => {
+      const nombre = document.getElementById("card-item-nombre").value.trim() || "Gasto tarjeta";
+      const monto = parseDots(document.getElementById("card-item-monto").value);
+      state.tarjetaItems.push({ nombre, monto });
+      document.getElementById("card-item-nombre").value = "";
+      document.getElementById("card-item-monto").value = "";
+      saveState();
+      renderAll();
+    });
+
+    // Export / Import
+    function downloadFile(filename, content, type) {
+      const blob = new Blob([content], { type });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    document.getElementById("btn-export-json").addEventListener("click", () => {
+      downloadFile("flujo-familiar-respaldo.json", JSON.stringify(state, null, 2), "application/json");
+    });
+
+    document.getElementById("btn-export-csv").addEventListener("click", () => {
+      const { rows } = computeProjection();
+      const lines = ["Mes,Ingresos,Gastos,Flujo,Saldo"];
+      rows.forEach(r => lines.push(`${r.label},${r.totalIng},${r.totalGas},${r.flujo},${r.saldo}`));
+      downloadFile("flujo-familiar-proyeccion.csv", lines.join("\n"), "text/csv;charset=utf-8;");
+    });
+
+    document.getElementById("btn-export-xlsx").addEventListener("click", () => {
+      if (typeof XLSX === "undefined") { alert("Librería XLSX no disponible sin conexión."); return; }
+      const wb = XLSX.utils.book_new();
+      const { rows } = computeProjection();
+      const wsProy = XLSX.utils.json_to_sheet(rows.map(r => ({
+        Mes: r.label, Ingresos: r.totalIng, Gastos: r.totalGas, Flujo: r.flujo, Saldo: r.saldo
+      })));
+      XLSX.utils.book_append_sheet(wb, wsProy, "Proyeccion");
+      const fijosRows = [
+        ...state.ingresosFijos.map(i => ({ Tipo: "Ingreso", Nombre: i.nombre, Monto: i.monto })),
+        ...state.gastosFijos.map(g => ({ Tipo: "Gasto", Nombre: g.nombre, Monto: g.monto }))
+      ];
+      const wsFijos = XLSX.utils.json_to_sheet(fijosRows.length ? fijosRows : [{ Tipo: "", Nombre: "", Monto: 0 }]);
+      XLSX.utils.book_append_sheet(wb, wsFijos, "Fijos");
+      XLSX.writeFile(wb, "flujo-familiar.xlsx");
+    });
+
+    document.getElementById("file-import").addEventListener("change", (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const ext = file.name.split(".").pop().toLowerCase();
+      if (ext === "json") {
+        const reader = new FileReader();
+        reader.onload = () => {
+          try {
+            state = Object.assign(defaultState(), JSON.parse(reader.result));
+            saveState();
+            renderAll();
+            alert("Respaldo JSON importado correctamente.");
+          } catch (err) { alert("Error al leer el archivo JSON."); }
+        };
+        reader.readAsText(file);
+      } else if (ext === "xlsx" || ext === "xls") {
+        if (typeof XLSX === "undefined") {
+          alert("Librería XLSX no disponible sin conexión.");
+          e.target.value = "";
+          return;
+        }
+        const reader = new FileReader();
+        reader.onload = () => {
+          try {
+            const wb = XLSX.read(new Uint8Array(reader.result), { type: "array" });
+            let loaded = false;
+
+            // 1. Formato propio de la app ("Fijos")
+            if (wb.Sheets["Fijos"]) {
+              const data = XLSX.utils.sheet_to_json(wb.Sheets["Fijos"]);
+              state.ingresosFijos = [];
+              state.gastosFijos = [];
+              data.forEach(row => {
+                const tipo = String(row.Tipo || "").toLowerCase();
+                const nombre = String(row.Nombre || "").trim();
+                const monto = Number(row.Monto) || 0;
+                if (!nombre) return;
+                if (tipo.includes("ing")) state.ingresosFijos.push({ nombre, monto });
+                else if (tipo.includes("gas")) state.gastosFijos.push({ nombre, monto });
+              });
+              loaded = true;
+            }
+            // 2. Planilla original ("GastosIngresos mensuales fijos")
+            else if (wb.Sheets["GastosIngresos mensuales fijos"]) {
+              const rows = XLSX.utils.sheet_to_json(wb.Sheets["GastosIngresos mensuales fijos"], { header: 1, defval: "" });
+              state.ingresosFijos = [];
+              state.gastosFijos = [];
+              let mode = "";
+              for (const r of rows) {
+                const c0 = String(r[0] || "").trim();
+                const c0Low = c0.toLowerCase();
+                if (c0Low.includes("ingresos mensuales fijos")) { mode = "ing"; continue; }
+                if (c0Low.includes("gastos mensuales fijos")) { mode = "gas"; continue; }
+                if (!c0 || c0Low === "descripcion" || c0Low === "descripción") continue;
+
+                if (mode === "ing") {
+                  const monto = Number(r[2]) || 0;
+                  if (monto > 0) state.ingresosFijos.push({ nombre: c0, monto });
+                } else if (mode === "gas") {
+                  const monto = Number(r[1]) || 0;
+                  if (monto > 0) state.gastosFijos.push({ nombre: c0, monto });
+                }
+              }
+              loaded = true;
+            }
+
+            // 3. Balance inicial desde "Proyeccion de Ingresos y Egreso"
+            if (wb.Sheets["Proyeccion de Ingresos y Egreso"]) {
+              const rows = XLSX.utils.sheet_to_json(wb.Sheets["Proyeccion de Ingresos y Egreso"], { header: 1, defval: "" });
+              for (let i = 0; i < Math.min(rows.length, 10); i++) {
+                const label = String(rows[i][0] || "").toLowerCase();
+                const val = Number(rows[i][1]);
+                if (label.includes("balance") && !isNaN(val) && val > 0) {
+                  state.saldoInicial = val;
+                  loaded = true;
+                  break;
+                }
+              }
+            }
+
+            if (!loaded) {
+              alert("No se encontró ninguna hoja compatible ('Fijos' o 'GastosIngresos mensuales fijos').");
+              return;
+            }
+
+            saveState();
+            renderAll();
+            alert("Excel importado correctamente: " + state.ingresosFijos.length + " ingresos fijos, " + state.gastosFijos.length + " gastos fijos.");
+          } catch (err) {
+            alert("Error al leer el archivo Excel: " + err.message);
+          }
+        };
+        reader.readAsArrayBuffer(file);
+      }
+      e.target.value = "";
+    });
+
+    loadState();
+    renderAll();
+  </script>
+</body>
+</html>
