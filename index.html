@@ -7,6 +7,7 @@
   <link rel="manifest" href="manifest.json" />
   <title>Flujo & Control Familiar</title>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <style>
     :root {
       --bg: #121412;
@@ -251,6 +252,115 @@
       .row-form, .row-form-4 { grid-template-columns: 1fr; }
       .item-line { grid-template-columns: 1fr 1fr auto; }
     }
+    /* Cierre de Mes (Rolling Forecast) Wizard */
+    .wizard-steps {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+      margin-bottom: 18px;
+    }
+    .wizard-step {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 0.8rem;
+      color: var(--muted);
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .wizard-step .ws-num {
+      display: inline-flex;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: var(--border);
+      color: var(--text);
+      align-items: center;
+      justify-content: center;
+      font-size: 0.72rem;
+      font-weight: 700;
+      margin-right: 6px;
+    }
+    .wizard-step.active {
+      border-color: var(--mustard);
+      color: var(--text);
+      background: rgba(212, 166, 58, 0.08);
+    }
+    .wizard-step.active .ws-num {
+      background: var(--mustard);
+      color: #121412;
+    }
+    .wizard-step.done {
+      border-color: var(--olive);
+      color: #cfe0b0;
+    }
+    .wizard-step.done .ws-num {
+      background: var(--olive);
+      color: #fff;
+    }
+    .step-panel { display: none; }
+    .step-panel.active { display: block; }
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      font-weight: 600;
+    }
+    .badge-ing { background: rgba(143, 184, 88, 0.18); color: #a9d173; }
+    .badge-gas { background: rgba(217, 93, 93, 0.18); color: #ec8a8a; }
+    .badge-tc  { background: rgba(212, 166, 58, 0.18); color: #e8c468; }
+    .badge-cat { background: var(--surface-2); color: var(--muted); border: 1px solid var(--border); }
+    .chk-row {
+      display: grid;
+      grid-template-columns: 1.6fr 1fr 1.1fr auto;
+      gap: 8px;
+      align-items: center;
+      padding: 8px 10px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      margin-bottom: 8px;
+    }
+    .chk-row.discarded { opacity: 0.45; text-decoration: line-through; }
+    .chk-row.moved { border-color: var(--mustard); }
+    .chk-row.confirmed { border-color: var(--olive); }
+    .chk-actions { display: flex; gap: 4px; flex-wrap: wrap; }
+    .row-form-tc {
+      display: grid;
+      grid-template-columns: 0.9fr 1.5fr 1fr 0.9fr auto;
+      gap: 8px;
+      align-items: center;
+      margin-bottom: 10px;
+    }
+    .step-nav {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 16px;
+      padding-top: 14px;
+      border-top: 1px solid var(--border);
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .pill-group {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+    }
+    .summary-box {
+      background: #161916;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 14px;
+      margin-bottom: 14px;
+    }
+    @media (max-width: 720px) {
+      .wizard-steps { grid-template-columns: 1fr 1fr; }
+      .chk-row, .row-form-tc { grid-template-columns: 1fr; }
+    }
   </style>
 </head>
 <body>
@@ -261,7 +371,7 @@
         <button class="tab-btn active" data-tab="resumen">Resumen</button>
         <button class="tab-btn" data-tab="proyeccion">Proyección 5 años</button>
         <button class="tab-btn" data-tab="fijos">Fijos mensuales</button>
-        <button class="tab-btn" data-tab="tarjeta">Tarjeta (PDF) vs. Fijos</button>
+        <button class="tab-btn" data-tab="tarjeta">Tarjetas &amp; Cierre de Mes</button>
       </nav>
     </div>
   </header>
@@ -274,7 +384,7 @@
       </div>
       <div class="kpi-grid">
         <div class="card">
-          <div class="kpi-label">Saldo inicial / Mes actual</div>
+          <div class="kpi-label" id="kpi-saldo-actual-label">Saldo actual</div>
           <div id="kpi-saldo-actual" class="kpi-value accent">0 Gs</div>
         </div>
         <div class="card">
@@ -292,7 +402,7 @@
       </div>
 
       <div class="card">
-        <div class="section-title">Evolución del saldo acumulado (Dic 2026 – Ene 2031)</div>
+        <div class="section-title">Evolución del saldo acumulado (<span id="chart-range-label">Dic 2026 – Ene 2031</span>)</div>
         <svg id="summary-chart" class="chart-box" viewBox="0 0 900 200" preserveAspectRatio="none"></svg>
       </div>
 
@@ -320,7 +430,7 @@
       <div class="card">
         <div class="section-title">Configuración base</div>
         <div style="max-width:260px;">
-          <label class="kpi-label" style="display:block;">Saldo inicial (Gs)</label>
+          <label class="kpi-label" id="saldo-actual-input-label" style="display:block;">Saldo actual (Gs)</label>
           <input type="text" inputmode="numeric" id="saldo-inicial-input" class="num-input" value="0" />
         </div>
       </div>
@@ -337,7 +447,7 @@
       </div>
 
       <div class="card">
-        <div class="section-title">Proyección mensual (Dic 2026 – Ene 2031)</div>
+        <div class="section-title">Proyección mensual (<span id="proy-range-label">Dic 2026 – Ene 2031</span>)</div>
         <div class="table-wrap">
           <table>
             <thead>
@@ -381,32 +491,165 @@
       </div>
     </section>
 
-    <!-- TAB 4: TARJETA (PDF) VS FIJOS -->
+    <!-- TAB 4: TARJETAS & CIERRE DE MES (4 PASOS) -->
     <section id="tab-tarjeta" class="tab-panel">
       <div class="card">
-        <div class="section-title">Resumen de extracto y comparación</div>
-        <div class="row-form">
-          <input type="text" id="card-item-nombre" placeholder="Concepto o gasto del extracto / transferencia" />
-          <input type="text" inputmode="numeric" id="card-item-monto" class="num-input" placeholder="Monto (Gs)" />
-          <button class="btn" id="btn-add-card-item">Agregar</button>
+        <div class="section-title">
+          <span>Cierre de Mes — <strong id="closing-month-label" style="color:var(--mustard);">Diciembre 2026</strong></span>
+          <span class="badge badge-tc" id="closing-status-badge">Pronóstico rodante</span>
         </div>
-        <div id="list-card-items" style="margin-top:10px;"></div>
-      </div>
 
-      <div class="card">
-        <div class="section-title">Comparativo contra fijos mensuales</div>
-        <div class="kpi-grid" style="margin-bottom:0;">
-          <div>
-            <div class="kpi-label">Total tarjeta + extras</div>
-            <div id="card-tab-total" class="kpi-value">0 Gs</div>
+        <div class="wizard-steps" id="wizard-steps">
+          <div class="wizard-step active" data-step="1"><span class="ws-num">1</span>Extracto TC</div>
+          <div class="wizard-step" data-step="2"><span class="ws-num">2</span>Checklist + Imprevistos</div>
+          <div class="wizard-step" data-step="3"><span class="ws-num">3</span>Cruce Saldo actual</div>
+          <div class="wizard-step" data-step="4"><span class="ws-num">4</span>Confirmar Corte &amp; PDF</div>
+        </div>
+
+        <!-- PASO 1: EXTRACTO DE TARJETA -->
+        <div class="step-panel active" id="cierre-step-1">
+          <p class="kpi-label" style="margin-bottom:12px;">
+            Subí directo el <strong>PDF del extracto Itaú</strong> (o un CSV/JSON) para extraer y categorizar automáticamente todas tus compras y servicios. Estos gastos se agruparán por categoría y servirán para conciliar el mes y generar la 2ª página del PDF.
+          </p>
+
+          <div class="pill-group">
+            <label class="btn btn-secondary btn-sm" style="display:inline-flex;align-items:center;">
+              Cargar PDF Itaú / CSV / JSON
+              <input type="file" id="tc-file-import" accept=".pdf,.csv,.json" style="display:none;" />
+            </label>
+            <button class="btn btn-secondary btn-sm" id="btn-tc-clear">Vaciar lista TC</button>
           </div>
-          <div>
-            <div class="kpi-label">Total gastos fijos</div>
-            <div id="card-tab-fijos" class="kpi-value">0 Gs</div>
+
+          <div class="row-form-tc">
+            <input type="text" id="card-item-fecha" placeholder="Fecha (ej. 18/12)" />
+            <input type="text" id="card-item-nombre" placeholder="Comercio / concepto" />
+            <input type="text" inputmode="numeric" id="card-item-monto" class="num-input" placeholder="Monto (Gs)" />
+            <select id="card-item-cat">
+              <option value="Supermercado">Supermercado</option>
+              <option value="Restaurantes y Delivery">Restaurantes y Delivery</option>
+              <option value="Servicios y Telecom">Servicios y Telecom</option>
+              <option value="Salud y Farmacia">Salud y Farmacia</option>
+              <option value="Transporte y Combustible">Transporte y Combustible</option>
+              <option value="Suscripciones y Ocio">Suscripciones y Ocio</option>
+              <option value="Compras / Casa">Compras / Casa</option>
+              <option value="Otros">Otros</option>
+            </select>
+            <button class="btn" id="btn-add-card-item">Agregar</button>
           </div>
-          <div>
-            <div class="kpi-label">Diferencia</div>
-            <div id="card-tab-diff" class="kpi-value">0 Gs</div>
+
+          <div id="list-card-items" style="margin-top:10px;"></div>
+
+          <div class="kpi-grid" style="margin-top:14px; margin-bottom:0;">
+            <div class="summary-box" style="margin-bottom:0;">
+              <div class="kpi-label">Total extracto TC</div>
+              <div id="card-tab-total" class="kpi-value accent">0 Gs</div>
+            </div>
+            <div class="summary-box" style="margin-bottom:0;">
+              <div class="kpi-label">Gastos fijos mensuales</div>
+              <div id="card-tab-fijos" class="kpi-value">0 Gs</div>
+            </div>
+            <div class="summary-box" style="margin-bottom:0;">
+              <div class="kpi-label">Diferencia (TC - Fijos)</div>
+              <div id="card-tab-diff" class="kpi-value">0 Gs</div>
+            </div>
+          </div>
+
+          <div class="summary-box" style="margin-top:14px;">
+            <div class="kpi-label" style="margin-bottom:8px;">Resumen agrupado por categoría</div>
+            <div id="tc-category-summary"></div>
+          </div>
+
+          <div class="step-nav">
+            <span></span>
+            <button class="btn btn-mustard" data-goto-step="2">Siguiente: Checklist + Imprevistos →</button>
+          </div>
+        </div>
+
+        <!-- PASO 2: CHECKLIST + IMPREVISTOS -->
+        <div class="step-panel" id="cierre-step-2">
+          <p class="kpi-label" style="margin-bottom:12px;">
+            Verificá cada ingreso y gasto planeado fuera de la tarjeta para <strong id="chk-month-name">Diciembre 2026</strong>. Podés confirmar/ajustar su monto, patearlo a otro mes o descartarlo. Además podés sumar cualquier imprevisto del mes.
+          </p>
+
+          <div class="section-title" style="font-size:0.92rem;">Ingresos y gastos planeados (fuera de TC)</div>
+          <div id="checklist-container"></div>
+
+          <div class="summary-box" style="margin-top:16px;">
+            <div class="section-title" style="font-size:0.92rem; margin-bottom:8px;">+ Agregar ingreso o gasto imprevisto</div>
+            <div class="row-form-4">
+              <select id="imp-tipo">
+                <option value="gasto">Gasto imprevisto</option>
+                <option value="ingreso">Ingreso imprevisto</option>
+              </select>
+              <input type="text" id="imp-nombre" placeholder="Descripción (ej. Reparación / Venta extra)" />
+              <input type="text" inputmode="numeric" id="imp-monto" class="num-input" placeholder="Monto (Gs)" />
+              <button class="btn btn-mustard" id="btn-add-imprevisto">+ Agregar imprevisto</button>
+            </div>
+            <div id="imprevistos-list" style="margin-top:10px;"></div>
+          </div>
+
+          <div class="step-nav">
+            <button class="btn btn-secondary" data-goto-step="1">← Volver a Extracto TC</button>
+            <button class="btn btn-mustard" data-goto-step="3">Siguiente: Cruce Saldo actual →</button>
+          </div>
+        </div>
+
+        <!-- PASO 3: CRUCE Y VERIFICACIÓN DEL SALDO ACTUAL -->
+        <div class="step-panel" id="cierre-step-3">
+          <p class="kpi-label" style="margin-bottom:12px;">
+            Compará tu saldo proyectado esperado contra el saldo real calculado luego de restar la tarjeta, aplicar tus checks y sumar imprevistos. Confirmá abajo el <strong>Saldo actual real</strong> que ves en tus cuentas.
+          </p>
+
+          <div class="kpi-grid">
+            <div class="summary-box" style="margin-bottom:0;">
+              <div class="kpi-label">Saldo anterior</div>
+              <div id="cruce-saldo-ant" class="kpi-value">0 Gs</div>
+            </div>
+            <div class="summary-box" style="margin-bottom:0;">
+              <div class="kpi-label">Saldo proyectado esperado</div>
+              <div id="cruce-saldo-proy" class="kpi-value">0 Gs</div>
+            </div>
+            <div class="summary-box" style="margin-bottom:0;">
+              <div class="kpi-label">Saldo real calculado</div>
+              <div id="cruce-saldo-calc" class="kpi-value accent">0 Gs</div>
+            </div>
+          </div>
+
+          <div class="summary-box">
+            <div class="kpi-label" style="margin-bottom:8px;">Desglose de la conciliación</div>
+            <div id="cruce-breakdown" style="font-size:0.88rem; display:grid; gap:6px;"></div>
+          </div>
+
+          <div class="summary-box">
+            <label class="kpi-label" style="display:block; margin-bottom:6px;">Saldo actual real verificado en tus cuentas (Gs)</label>
+            <div style="max-width:300px;">
+              <input type="text" inputmode="numeric" id="cruce-saldo-real-input" class="num-input" />
+            </div>
+            <div id="cruce-diff-note" class="kpi-label" style="margin-top:6px;"></div>
+          </div>
+
+          <div class="step-nav">
+            <button class="btn btn-secondary" data-goto-step="2">← Volver a Checklist</button>
+            <button class="btn btn-mustard" data-goto-step="4">Siguiente: Confirmar Corte &amp; PDF →</button>
+          </div>
+        </div>
+
+        <!-- PASO 4: CONFIRMAR CORTE, RESPALDO Y PDF -->
+        <div class="step-panel" id="cierre-step-4">
+          <div class="notice">
+            Antes de ejecutar el corte de <strong id="confirm-month-name">Diciembre 2026</strong>, generá tu <strong>PDF mensual de 2 páginas</strong> y descargá un respaldo <strong>.xlsx</strong> si lo necesitás. Al confirmar el cierre, el mes cerrado desaparecerá de la proyección y el flujo arrancará desde el mes siguiente.
+          </div>
+
+          <div class="summary-box" id="final-cierre-summary"></div>
+
+          <div class="pill-group" style="margin-top:14px;">
+            <button class="btn btn-secondary" id="btn-generate-pdf">Generar PDF de Cierre (2 páginas)</button>
+            <button class="btn btn-secondary" id="btn-cierre-export-xlsx">Descargar respaldo .xlsx</button>
+          </div>
+
+          <div class="step-nav">
+            <button class="btn btn-secondary" data-goto-step="3">← Volver a Cruce</button>
+            <button class="btn btn-mustard" id="btn-confirm-cierre">Confirmar Cierre de Mes</button>
           </div>
         </div>
       </div>
@@ -431,9 +674,30 @@
     const STORAGE_KEY = "flujo_familiar_v1";
     const MONTH_NAMES = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
 
-    function generateMonths() {
+    const MONTH_FULL = ["Enero","Febrero","Marzo","Abril","Mayo","Junio","Julio","Agosto","Septiembre","Octubre","Noviembre","Diciembre"];
+    const TC_CATEGORIES = [
+      "Supermercado", "Restaurantes y Delivery", "Servicios y Telecom",
+      "Salud y Farmacia", "Transporte y Combustible", "Suscripciones y Ocio",
+      "Compras / Casa", "Otros"
+    ];
+
+    function keyToLabel(key, full = false) {
+      const [y, m] = key.split("-").map(Number);
+      const arr = full ? MONTH_FULL : MONTH_NAMES;
+      return `${arr[m - 1]} ${y}`;
+    }
+
+    function nextMonthKey(key) {
+      let [y, m] = key.split("-").map(Number);
+      m++;
+      if (m > 12) { m = 1; y++; }
+      return `${y}-${String(m).padStart(2, "0")}`;
+    }
+
+    function generateMonthsFrom(startKey) {
       const list = [];
-      let y = 2026, m = 11; // Dec 2026 (0-indexed)
+      let [y, m] = (startKey || "2026-12").split("-").map(Number);
+      m = m - 1; // 0-indexed
       while (y < 2031 || (y === 2031 && m === 0)) {
         const key = `${y}-${String(m + 1).padStart(2, "0")}`;
         list.push({ key, label: `${MONTH_NAMES[m]} ${y}` });
@@ -442,17 +706,28 @@
       }
       return list;
     }
-    const MONTHS = generateMonths();
+
+    let MONTHS = generateMonthsFrom("2026-12");
 
     function defaultState() {
       return {
         saldoInicial: 0,
+        startMonth: "2026-12",
+        lastClosedMonth: null,
         ingresosFijos: [],
         gastosFijos: [],
         extrasPorMes: {},
-        tarjetaItems: []
+        tarjetaItems: [],
+        imprevistos: []
       };
     }
+
+    function syncMonths() {
+      MONTHS = generateMonthsFrom(state.startMonth || "2026-12");
+    }
+
+    let currentStep = 1;
+    let checklistState = {}; // id -> { status: 'confirmed'|'moved'|'discarded', amount, targetMonth, tipo, nombre, source }
 
     let state = defaultState();
     let expandedMonth = null;
@@ -461,6 +736,7 @@
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
         if (raw) state = Object.assign(defaultState(), JSON.parse(raw));
+        syncMonths();
       } catch (e) {}
     }
 
@@ -512,6 +788,14 @@
       const hasData = state.saldoInicial !== 0 || state.ingresosFijos.length > 0 || state.gastosFijos.length > 0 || Object.keys(state.extrasPorMes).length > 0;
       document.getElementById("empty-notice").style.display = hasData ? "none" : "block";
 
+      const saldoRef = state.lastClosedMonth ? `Saldo actual (fin de ${keyToLabel(state.lastClosedMonth, true)})` : "Saldo actual";
+      const kpiLabelEl = document.getElementById("kpi-saldo-actual-label");
+      if (kpiLabelEl) kpiLabelEl.textContent = saldoRef;
+      const inpLabelEl = document.getElementById("saldo-actual-input-label");
+      if (inpLabelEl) inpLabelEl.textContent = `${saldoRef} (Gs)`;
+      const rangeText = MONTHS.length ? `${MONTHS[0].label} – ${MONTHS[MONTHS.length - 1].label}` : "—";
+      const pr = document.getElementById("proy-range-label"); if (pr) pr.textContent = rangeText;
+      const cr = document.getElementById("chart-range-label"); if (cr) cr.textContent = rangeText;
       document.getElementById("kpi-saldo-actual").textContent = `${formatDots(state.saldoInicial)} Gs`;
       document.getElementById("kpi-ing-fijos").textContent = `${formatDots(ingFijo)} Gs`;
       document.getElementById("kpi-gas-fijos").textContent = `${formatDots(gasFijo)} Gs`;
@@ -724,17 +1008,54 @@
       });
     }
 
-    function renderTarjeta() {
-      const box = document.getElementById("list-card-items");
-      box.innerHTML = state.tarjetaItems.map((it, idx) => `
-        <div class="item-line">
-          <input type="text" value="${it.nombre.replace(/"/g, '&quot;')}" data-card-idx="${idx}" data-card-field="nombre" />
-          <input type="text" inputmode="numeric" class="num-input" value="${formatDots(it.monto)}" data-card-idx="${idx}" data-card-field="monto" />
-          <button class="btn btn-danger" data-card-del="${idx}">Eliminar</button>
-        </div>
-      `).join("");
+    function getClosingMonthKey() {
+      return state.startMonth || (MONTHS[0] ? MONTHS[0].key : "2026-12");
+    }
 
-      box.querySelectorAll("input").forEach(inp => {
+    function setWizardStep(step) {
+      currentStep = step;
+      document.querySelectorAll(".wizard-step").forEach(el => {
+        const s = Number(el.dataset.step);
+        el.classList.toggle("active", s === step);
+        el.classList.toggle("done", s < step);
+      });
+      document.querySelectorAll(".step-panel").forEach(p => p.classList.remove("active"));
+      const panel = document.getElementById(`cierre-step-${step}`);
+      if (panel) panel.classList.add("active");
+      if (step === 2) renderChecklist();
+      if (step === 3) renderCruce();
+      if (step === 4) renderConfirmStep();
+    }
+
+    function renderTarjeta() {
+      const mk = getClosingMonthKey();
+      const fullLabel = keyToLabel(mk, true);
+      const lbl = document.getElementById("closing-month-label");
+      if (lbl) lbl.textContent = fullLabel;
+      const chkLbl = document.getElementById("chk-month-name");
+      if (chkLbl) chkLbl.textContent = fullLabel;
+      const cnfLbl = document.getElementById("confirm-month-name");
+      if (cnfLbl) cnfLbl.textContent = fullLabel;
+
+      const box = document.getElementById("list-card-items");
+      if (!box) return;
+      if (!state.tarjetaItems.length) {
+        box.innerHTML = `<div class="kpi-label" style="padding:8px 0;">Todavía no hay transacciones cargadas en el extracto de ${fullLabel}.</div>`;
+      } else {
+        box.innerHTML = state.tarjetaItems.map((it, idx) => `
+          <div class="row-form-tc" style="margin-bottom:6px;">
+            <input type="text" value="${(it.fecha || "").replace(/"/g, '&quot;')}" placeholder="Fecha" data-card-idx="${idx}" data-card-field="fecha" />
+            <input type="text" value="${(it.nombre || "").replace(/"/g, '&quot;')}" data-card-idx="${idx}" data-card-field="nombre" />
+            <input type="text" inputmode="numeric" class="num-input" value="${formatDots(it.monto)}" data-card-idx="${idx}" data-card-field="monto" />
+            <select data-card-idx="${idx}" data-card-field="categoria">
+              ${TC_CATEGORIES.map(c => `<option value="${c}" ${it.categoria === c ? "selected" : ""}>${c}</option>`).join("")}
+            </select>
+            <button class="btn btn-danger" data-card-del="${idx}">Eliminar</button>
+          </div>
+        `).join("");
+      }
+
+      box.querySelectorAll("input, select").forEach(inp => {
         const idx = Number(inp.dataset.cardIdx);
         const field = inp.dataset.cardField;
         if (field === "monto") {
@@ -746,8 +1067,9 @@
           });
         } else {
           inp.addEventListener("input", () => {
-            state.tarjetaItems[idx].nombre = inp.value;
+            state.tarjetaItems[idx][field] = inp.value;
             saveState();
+            if (field === "categoria") renderTarjetaTotals();
           });
         }
       });
@@ -763,13 +1085,370 @@
       renderTarjetaTotals();
     }
 
+    function getTcGroupedByCategory() {
+      const groups = {};
+      state.tarjetaItems.forEach(it => {
+        const cat = it.categoria || "Otros";
+        if (!groups[cat]) groups[cat] = { total: 0, items: [] };
+        const m = Number(it.monto) || 0;
+        groups[cat].total += m;
+        groups[cat].items.push(it);
+      });
+      return groups;
+    }
+
     function renderTarjetaTotals() {
       const totalCard = state.tarjetaItems.reduce((a, b) => a + (Number(b.monto) || 0), 0);
       const totalFijos = state.gastosFijos.reduce((a, b) => a + (Number(b.monto) || 0), 0);
       const diff = totalCard - totalFijos;
-      document.getElementById("card-tab-total").textContent = `${formatDots(totalCard)} Gs`;
-      document.getElementById("card-tab-fijos").textContent = `${formatDots(totalFijos)} Gs`;
-      document.getElementById("card-tab-diff").textContent = `${formatDots(diff)} Gs`;
+      const tEl = document.getElementById("card-tab-total");
+      const fEl = document.getElementById("card-tab-fijos");
+      const dEl = document.getElementById("card-tab-diff");
+      if (tEl) tEl.textContent = `${formatDots(totalCard)} Gs`;
+      if (fEl) fEl.textContent = `${formatDots(totalFijos)} Gs`;
+      if (dEl) dEl.textContent = `${formatDots(diff)} Gs`;
+
+      const catBox = document.getElementById("tc-category-summary");
+      if (catBox) {
+        const groups = getTcGroupedByCategory();
+        const entries = Object.entries(groups).sort((a, b) => b[1].total - a[1].total);
+        if (!entries.length) {
+          catBox.innerHTML = `<span class="kpi-label">Sin movimientos agrupados aún.</span>`;
+        } else {
+          catBox.innerHTML = entries.map(([cat, g]) => `
+            <div style="display:flex; justify-content:space-between; font-size:0.86rem; padding:4px 0; border-bottom:1px solid var(--border);">
+              <span>${cat} <span class="badge badge-cat">${g.items.length}</span></span>
+              <strong>${formatDots(g.total)} Gs</strong>
+            </div>
+          `).join("");
+        }
+      }
+    }
+
+    function buildChecklistItems() {
+      const mk = getClosingMonthKey();
+      const ext = state.extrasPorMes[mk] || { ingresos: [], gastos: [] };
+      const items = [];
+      state.ingresosFijos.forEach((it, i) => items.push({ id: `f-ing-${i}`, tipo: "ingreso", nombre: it.nombre, origMonto: Number(it.monto) || 0, source: "Fijo" }));
+      (ext.ingresos || []).forEach((it, i) => items.push({ id: `e-ing-${i}`, tipo: "ingreso", nombre: it.nombre, origMonto: Number(it.monto) || 0, source: "Extra" }));
+      (ext.gastos || []).forEach((it, i) => items.push({ id: `e-gas-${i}`, tipo: "gasto", nombre: it.nombre, origMonto: Number(it.monto) || 0, source: "Extra" }));
+
+      items.forEach(it => {
+        if (!checklistState[it.id]) {
+          checklistState[it.id] = { status: "confirmed", amount: it.origMonto, targetMonth: nextMonthKey(mk), tipo: it.tipo, nombre: it.nombre, source: it.source };
+        }
+      });
+      return items;
+    }
+
+    function renderChecklist() {
+      const container = document.getElementById("checklist-container");
+      if (!container) return;
+      const items = buildChecklistItems();
+      const futureMonths = MONTHS.slice(1, 13);
+
+      if (!items.length) {
+        container.innerHTML = `<div class="kpi-label">No hay ingresos ni gastos planeados para este mes.</div>`;
+      } else {
+        container.innerHTML = items.map(it => {
+          const st = checklistState[it.id];
+          const cls = st.status === "discarded" ? "discarded" : (st.status === "moved" ? "moved" : "confirmed");
+          return `
+            <div class="chk-row ${cls}">
+              <div>
+                <span class="badge ${it.tipo === "ingreso" ? "badge-ing" : "badge-gas"}">${it.tipo === "ingreso" ? "ING" : "GAS"} · ${it.source}</span>
+                <div style="font-size:0.88rem; margin-top:3px;">${it.nombre}</div>
+              </div>
+              <input type="text" inputmode="numeric" class="num-input" value="${formatDots(st.amount)}" data-chk-amt="${it.id}" />
+              <select data-chk-target="${it.id}" ${st.status === "moved" ? "" : "style='opacity:0.5;'"}>
+                ${futureMonths.map(m => `<option value="${m.key}" ${st.targetMonth === m.key ? "selected" : ""}>Mover a ${m.label}</option>`).join("")}
+              </select>
+              <div class="chk-actions">
+                <button class="btn btn-sm ${st.status === "confirmed" ? "" : "btn-secondary"}" data-chk-act="confirmed" data-chk-id="${it.id}" title="Confirmar">✓</button>
+                <button class="btn btn-sm ${st.status === "moved" ? "btn-mustard" : "btn-secondary"}" data-chk-act="moved" data-chk-id="${it.id}" title="Patear a otro mes">→</button>
+                <button class="btn btn-sm ${st.status === "discarded" ? "btn-danger" : "btn-secondary"}" data-chk-act="discarded" data-chk-id="${it.id}" title="Descartar">✕</button>
+              </div>
+            </div>
+          `;
+        }).join("");
+      }
+
+      container.querySelectorAll("[data-chk-amt]").forEach(inp => {
+        attachDotFormat(inp, (val) => {
+          checklistState[inp.dataset.chkAmt].amount = val;
+        });
+      });
+      container.querySelectorAll("[data-chk-target]").forEach(sel => {
+        sel.addEventListener("change", () => {
+          const id = sel.dataset.chkTarget;
+          checklistState[id].targetMonth = sel.value;
+          checklistState[id].status = "moved";
+          renderChecklist();
+        });
+      });
+      container.querySelectorAll("[data-chk-act]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const id = btn.dataset.chkId;
+          checklistState[id].status = btn.dataset.chkAct;
+          renderChecklist();
+        });
+      });
+
+      renderImprevistos();
+    }
+
+    function renderImprevistos() {
+      const box = document.getElementById("imprevistos-list");
+      if (!box) return;
+      if (!state.imprevistos || !state.imprevistos.length) {
+        box.innerHTML = `<div class="kpi-label">Sin imprevistos cargados.</div>`;
+        return;
+      }
+      box.innerHTML = state.imprevistos.map((it, idx) => `
+        <div class="item-line" style="grid-template-columns: auto 1.6fr 1fr auto;">
+          <span class="badge ${it.tipo === "ingreso" ? "badge-ing" : "badge-gas"}">${it.tipo === "ingreso" ? "ING" : "GAS"}</span>
+          <span style="font-size:0.88rem;">${it.nombre}</span>
+          <span class="num" style="font-weight:600; text-align:right;">${formatDots(it.monto)} Gs</span>
+          <button class="btn btn-danger btn-sm" data-imp-del="${idx}">×</button>
+        </div>
+      `).join("");
+
+      box.querySelectorAll("[data-imp-del]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          state.imprevistos.splice(Number(btn.dataset.impDel), 1);
+          saveState();
+          renderImprevistos();
+        });
+      });
+    }
+
+    function calcCruceMetrics() {
+      const { rows } = computeProjection();
+      const firstRow = rows[0] || { totalIng: 0, totalGas: 0, flujo: 0, saldo: state.saldoInicial };
+      const saldoAnterior = Number(state.saldoInicial) || 0;
+      const saldoProyectado = firstRow.saldo;
+
+      const items = buildChecklistItems();
+      let ingConfirmados = 0;
+      let gasConfirmados = 0;
+      items.forEach(it => {
+        const st = checklistState[it.id];
+        if (st && st.status === "confirmed") {
+          if (it.tipo === "ingreso") ingConfirmados += Number(st.amount) || 0;
+          else gasConfirmados += Number(st.amount) || 0;
+        }
+      });
+
+      const tcTotal = state.tarjetaItems.reduce((a, b) => a + (Number(b.monto) || 0), 0);
+      const impIng = (state.imprevistos || []).filter(i => i.tipo === "ingreso").reduce((a, b) => a + (Number(b.monto) || 0), 0);
+      const impGas = (state.imprevistos || []).filter(i => i.tipo === "gasto").reduce((a, b) => a + (Number(b.monto) || 0), 0);
+
+      const saldoRealCalc = saldoAnterior + ingConfirmados + impIng - gasConfirmados - impGas - tcTotal;
+      return { saldoAnterior, saldoProyectado, ingConfirmados, gasConfirmados, tcTotal, impIng, impGas, saldoRealCalc };
+    }
+
+    function renderCruce() {
+      const m = calcCruceMetrics();
+      document.getElementById("cruce-saldo-ant").textContent = `${formatDots(m.saldoAnterior)} Gs`;
+      document.getElementById("cruce-saldo-proy").textContent = `${formatDots(m.saldoProyectado)} Gs`;
+      document.getElementById("cruce-saldo-calc").textContent = `${formatDots(m.saldoRealCalc)} Gs`;
+
+      document.getElementById("cruce-breakdown").innerHTML = `
+        <div style="display:flex;justify-content:space-between;"><span>(+) Ingresos confirmados (fuera de TC)</span><strong style="color:#8fb858;">+${formatDots(m.ingConfirmados)} Gs</strong></div>
+        <div style="display:flex;justify-content:space-between;"><span>(+) Ingresos imprevistos</span><strong style="color:#8fb858;">+${formatDots(m.impIng)} Gs</strong></div>
+        <div style="display:flex;justify-content:space-between;"><span>(-) Gastos confirmados (fuera de TC)</span><strong style="color:#d95d5d;">-${formatDots(m.gasConfirmados)} Gs</strong></div>
+        <div style="display:flex;justify-content:space-between;"><span>(-) Gastos imprevistos</span><strong style="color:#d95d5d;">-${formatDots(m.impGas)} Gs</strong></div>
+        <div style="display:flex;justify-content:space-between;"><span>(-) Total extracto Tarjeta de Crédito</span><strong style="color:#d95d5d;">-${formatDots(m.tcTotal)} Gs</strong></div>
+        <div style="display:flex;justify-content:space-between;border-top:1px solid var(--border);padding-top:6px;"><span><strong>(=) Saldo real calculado</strong></span><strong style="color:var(--mustard);">${formatDots(m.saldoRealCalc)} Gs</strong></div>
+      `;
+
+      const inp = document.getElementById("cruce-saldo-real-input");
+      inp.value = formatDots(m.saldoRealCalc);
+      const diff = m.saldoRealCalc - m.saldoProyectado;
+      document.getElementById("cruce-diff-note").textContent = `Diferencia contra lo proyectado: ${diff >= 0 ? "+" : ""}${formatDots(diff)} Gs`;
+    }
+
+    function renderConfirmStep() {
+      const mk = getClosingMonthKey();
+      const nextMk = nextMonthKey(mk);
+      const m = calcCruceMetrics();
+      const realVal = parseDots(document.getElementById("cruce-saldo-real-input").value) || m.saldoRealCalc;
+      const movedCount = Object.values(checklistState).filter(s => s.status === "moved").length;
+      const discCount = Object.values(checklistState).filter(s => s.status === "discarded").length;
+
+      document.getElementById("final-cierre-summary").innerHTML = `
+        <div style="display:grid; gap:6px; font-size:0.88rem;">
+          <div style="display:flex;justify-content:space-between;"><span>Mes a cerrar:</span><strong>${keyToLabel(mk, true)}</strong></div>
+          <div style="display:flex;justify-content:space-between;"><span>Nuevo mes inicial de proyección:</span><strong style="color:var(--mustard);">${keyToLabel(nextMk, true)}</strong></div>
+          <div style="display:flex;justify-content:space-between;"><span>Nuevo Saldo actual (fin de ${keyToLabel(mk, true)}):</span><strong style="color:#8fb858;">${formatDots(realVal)} Gs</strong></div>
+          <div style="display:flex;justify-content:space-between;"><span>Ítems movidos a meses futuros:</span><strong>${movedCount}</strong></div>
+          <div style="display:flex;justify-content:space-between;"><span>Ítems descartados:</span><strong>${discCount}</strong></div>
+          <div style="display:flex;justify-content:space-between;"><span>Transacciones TC en reporte PDF:</span><strong>${state.tarjetaItems.length}</strong></div>
+        </div>
+      `;
+    }
+
+    function openClosingPdfReport() {
+      const mk = getClosingMonthKey();
+      const fullLabel = keyToLabel(mk, true);
+      const m = calcCruceMetrics();
+      const realVal = parseDots(document.getElementById("cruce-saldo-real-input").value) || m.saldoRealCalc;
+      const groups = getTcGroupedByCategory();
+      const catEntries = Object.entries(groups).sort((a, b) => b[1].total - a[1].total);
+
+      const catSummaryRows = catEntries.length
+        ? catEntries.map(([cat, g]) => {
+            const pct = m.tcTotal > 0 ? ((g.total / m.tcTotal) * 100).toFixed(1) : "0.0";
+            return `<tr><td>${cat}</td><td class="num">${g.items.length}</td><td class="num">${pct}%</td><td class="num"><strong>${formatDots(g.total)} Gs</strong></td></tr>`;
+          }).join("")
+        : `<tr><td colspan="4" style="color:#666;">Sin transacciones de tarjeta cargadas.</td></tr>`;
+
+      const impRows = (state.imprevistos && state.imprevistos.length)
+        ? state.imprevistos.map(it => `<tr><td>${it.tipo === "ingreso" ? "Ingreso" : "Gasto"}</td><td>${it.nombre}</td><td class="num">${it.tipo === "ingreso" ? "+" : "-"}${formatDots(it.monto)} Gs</td></tr>`).join("")
+        : `<tr><td colspan="3" style="color:#666;">Sin imprevistos registrados en este cierre.</td></tr>`;
+
+      const page2Sections = catEntries.length
+        ? catEntries.map(([cat, g]) => `
+            <div class="cat-block">
+              <div class="cat-head"><span>${cat}</span><span>${formatDots(g.total)} Gs (${g.items.length} mov.)</span></div>
+              <table>
+                <thead><tr><th style="width:90px;">Fecha</th><th>Comercio / Concepto</th><th class="num" style="width:130px;">Monto</th></tr></thead>
+                <tbody>
+                  ${g.items.map(it => `<tr><td>${it.fecha || "-"}</td><td>${it.nombre}</td><td class="num">${formatDots(it.monto)} Gs</td></tr>`).join("")}
+                </tbody>
+              </table>
+            </div>
+          `).join("")
+        : `<p style="color:#666;font-size:13px;">No hay transacciones de tarjeta para detallar.</p>`;
+
+      const reportHtml = `<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <title>Reporte Cierre Mensual - ${fullLabel}</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #1b1e1b; background: #f4f5f2; padding: 20px; }
+    .page { background: #ffffff; max-width: 820px; margin: 0 auto 20px; padding: 28px 32px; border-top: 6px solid #6b7f3e; box-shadow: 0 2px 10px rgba(0,0,0,0.08); }
+    .page-break { page-break-before: always; break-before: page; }
+    .header { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 2px solid #1b1e1b; padding-bottom: 12px; margin-bottom: 20px; }
+    .brand { font-size: 20px; font-weight: 800; color: #1b1e1b; letter-spacing: 0.3px; }
+    .brand span { color: #6b7f3e; }
+    .subtitle { font-size: 12px; color: #555; margin-top: 2px; }
+    .period { text-align: right; }
+    .period strong { font-size: 15px; color: #1b1e1b; display: block; }
+    .period small { color: #d4a63a; font-weight: 700; text-transform: uppercase; font-size: 10px; letter-spacing: 0.6px; }
+    .kpi-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 20px; }
+    .kpi { background: #f6f7f4; border: 1px solid #e1e4dc; border-left: 4px solid #6b7f3e; padding: 12px; border-radius: 4px; }
+    .kpi.gold { border-left-color: #d4a63a; }
+    .kpi.dark { border-left-color: #1b1e1b; }
+    .kpi-l { font-size: 10px; text-transform: uppercase; color: #5d6459; font-weight: 700; }
+    .kpi-v { font-size: 17px; font-weight: 800; color: #1b1e1b; margin-top: 4px; }
+    h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.5px; color: #6b7f3e; margin: 18px 0 8px; border-bottom: 1px solid #d9ddd3; padding-bottom: 4px; }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; margin-bottom: 10px; }
+    th, td { padding: 6px 8px; border-bottom: 1px solid #e5e8e0; text-align: left; }
+    th { background: #1b1e1b; color: #ffffff; font-size: 10px; text-transform: uppercase; letter-spacing: 0.4px; }
+    td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+    .cat-block { margin-bottom: 14px; page-break-inside: avoid; }
+    .cat-head { display: flex; justify-content: space-between; background: #eef1e9; border-left: 4px solid #d4a63a; padding: 6px 10px; font-size: 12px; font-weight: 700; color: #1b1e1b; margin-bottom: 4px; }
+    .footer-note { font-size: 10px; color: #777; text-align: center; margin-top: 18px; }
+    .print-bar { max-width: 820px; margin: 0 auto 14px; display: flex; justify-content: flex-end; gap: 8px; }
+    .print-btn { background: #6b7f3e; color: #fff; border: none; padding: 8px 16px; border-radius: 6px; font-weight: 600; cursor: pointer; }
+    @media print { body { background: #fff; padding: 0; } .page { box-shadow: none; margin: 0; padding: 18px 22px; } .print-bar { display: none; } }
+  </style>
+</head>
+<body>
+  <div class="print-bar">
+    <button class="print-btn" onclick="window.print()">Imprimir / Guardar como PDF</button>
+  </div>
+
+  <!-- PÁGINA 1: RESUMEN EJECUTIVO Y CONCILIACIÓN -->
+  <div class="page">
+    <div class="header">
+      <div>
+        <div class="brand">Flujo &amp; Control <span>Familiar</span></div>
+        <div class="subtitle">Reporte de Cierre Mensual — Pronóstico Rodante</div>
+      </div>
+      <div class="period">
+        <small>Página 1 de 2 · Resumen</small>
+        <strong>${fullLabel}</strong>
+      </div>
+    </div>
+
+    <div class="kpi-grid">
+      <div class="kpi dark">
+        <div class="kpi-l">Saldo Anterior</div>
+        <div class="kpi-v">${formatDots(m.saldoAnterior)} Gs</div>
+      </div>
+      <div class="kpi gold">
+        <div class="kpi-l">Total Extracto TC</div>
+        <div class="kpi-v">${formatDots(m.tcTotal)} Gs</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-l">Saldo Actual Verificado</div>
+        <div class="kpi-v">${formatDots(realVal)} Gs</div>
+      </div>
+    </div>
+
+    <h2>1. Conciliación de Flujo del Mes</h2>
+    <table>
+      <thead><tr><th>Concepto</th><th class="num">Monto</th></tr></thead>
+      <tbody>
+        <tr><td>Saldo anterior</td><td class="num">${formatDots(m.saldoAnterior)} Gs</td></tr>
+        <tr><td>(+) Ingresos confirmados (fuera de TC)</td><td class="num">+${formatDots(m.ingConfirmados)} Gs</td></tr>
+        <tr><td>(+) Ingresos imprevistos</td><td class="num">+${formatDots(m.impIng)} Gs</td></tr>
+        <tr><td>(-) Gastos confirmados (fuera de TC)</td><td class="num">-${formatDots(m.gasConfirmados)} Gs</td></tr>
+        <tr><td>(-) Gastos imprevistos</td><td class="num">-${formatDots(m.impGas)} Gs</td></tr>
+        <tr><td>(-) Total extracto Tarjeta de Crédito</td><td class="num">-${formatDots(m.tcTotal)} Gs</td></tr>
+        <tr style="background:#f6f7f4;"><td><strong>(=) Saldo real calculado</strong></td><td class="num"><strong>${formatDots(m.saldoRealCalc)} Gs</strong></td></tr>
+        <tr style="background:#eef1e9;"><td><strong>Saldo actual verificado (fin de ${fullLabel})</strong></td><td class="num"><strong>${formatDots(realVal)} Gs</strong></td></tr>
+      </tbody>
+    </table>
+
+    <h2>2. Análisis de Tarjeta por Categoría</h2>
+    <table>
+      <thead><tr><th>Categoría</th><th class="num">Cant.</th><th class="num">%</th><th class="num">Total</th></tr></thead>
+      <tbody>${catSummaryRows}</tbody>
+    </table>
+
+    <h2>3. Ingresos y Gastos Imprevistos</h2>
+    <table>
+      <thead><tr><th style="width:100px;">Tipo</th><th>Descripción</th><th class="num" style="width:140px;">Monto</th></tr></thead>
+      <tbody>${impRows}</tbody>
+    </table>
+
+    <div class="footer-note">Generado por Flujo &amp; Control Familiar · ${new Date().toLocaleDateString("es-PY")}</div>
+  </div>
+
+  <!-- PÁGINA 2: DETALLE COMPLETO DE TRANSACCIONES DE TC -->
+  <div class="page page-break">
+    <div class="header">
+      <div>
+        <div class="brand">Detalle de <span>Tarjeta de Crédito</span></div>
+        <div class="subtitle">Anexo completo de transacciones por categoría — ${fullLabel}</div>
+      </div>
+      <div class="period">
+        <small>Página 2 de 2 · Anexo TC</small>
+        <strong>${formatDots(m.tcTotal)} Gs</strong>
+      </div>
+    </div>
+
+    ${page2Sections}
+
+    <div class="footer-note">Total verificado: ${state.tarjetaItems.length} transacciones · ${formatDots(m.tcTotal)} Gs</div>
+  </div>
+</body>
+</html>`;
+
+      const win = window.open("", "_blank");
+      if (win) {
+        win.document.open();
+        win.document.write(reportHtml);
+        win.document.close();
+      } else {
+        downloadFile(`cierre-${mk}.html`, reportHtml, "text/html");
+        alert("Se descargó el reporte HTML (permití ventanas emergentes para abrirlo directo y guardar como PDF).");
+      }
     }
 
     function renderAll() {
@@ -843,13 +1522,257 @@
     });
 
     document.getElementById("btn-add-card-item").addEventListener("click", () => {
+      const fecha = (document.getElementById("card-item-fecha").value || "").trim();
       const nombre = document.getElementById("card-item-nombre").value.trim() || "Gasto tarjeta";
       const monto = parseDots(document.getElementById("card-item-monto").value);
-      state.tarjetaItems.push({ nombre, monto });
+      const categoria = document.getElementById("card-item-cat").value || "Otros";
+      state.tarjetaItems.push({ fecha, nombre, monto, categoria });
+      document.getElementById("card-item-fecha").value = "";
       document.getElementById("card-item-nombre").value = "";
       document.getElementById("card-item-monto").value = "";
       saveState();
       renderAll();
+    });
+
+    document.getElementById("btn-tc-clear").addEventListener("click", () => {
+      if (!state.tarjetaItems.length) return;
+      if (confirm("¿Vaciar todas las transacciones de la tarjeta?")) {
+        state.tarjetaItems = [];
+        saveState();
+        renderAll();
+      }
+    });
+
+
+    function categorizeItauItem(nombre) {
+      const n = String(nombre || "").toUpperCase();
+      if (/BIGGIE|SUP\.|SUPER|GRAN VIA|STOCK|SALEMMA|PEDIDOS YA-MERCADO|MERCADO|S6-LOS LAURELES|DTO\. ITAU SUPERMERCADO|DTO\. ITAU BIGGIE/.test(n)) return "Supermercado";
+      if (/PUNTOFARMA|PUNTO FARMA|FARMA|OAMI|DROGARIA|CLINICA|HOSPITAL|FARMACIA|LAB|MED/.test(n)) return "Salud y Farmacia";
+      if (/ANDE|ESSAP|PERSONAL|TIGO|CLARO|VOX|COPACO|SERVICIOS|IVA LEY 6380/.test(n)) return "Servicios y Telecom";
+      if (/PLAYSTATION|CARDTRADER|APPLE\.COM|SPOTIFY|NETFLIX|DISNEY|MAX|AMAZON|STEAM|NINTENDO|GIMNASIO|FORMA FISICA|CINE|PARKAVECDS/.test(n)) return "Suscripciones y Ocio";
+      if (/UBER|PETROBRAS|SHELL|COPETROL|ENEX|BR |ESTACION|PEAJE|DINAC|AISP|AIRBNB|GOL LINHAS|LATAM|FAST RENTALS/.test(n)) return "Transporte y Combustible";
+      if (/SICILIA|BILLY SMASH|KOGGI|KOGI|FARINA|CITADINO|GROSSO|HAVANNA|HAAGEN|REST\.|RESTAURANT|PIZZERIA|PANINI|JUANA Y LOS JUGOS|EUSTAQUIA|TABERNA|PEDIDOS YA|BARRACA|BELMONTE|PADOCA|PANIFICACAO|GODS PAN|MIENTRAS|CASA MARQUES/.test(n)) return "Restaurantes y Delivery";
+      if (/ZARA|H&M|UNIQLO|LA MACATERA|TIENDA|SHOPPING|MALL|TECNOCENTRO|TUPI|OLIER|MATALON/.test(n)) return "Compras / Casa";
+      return "Otros";
+    }
+
+    async function parseItauPdf(arrayBuffer) {
+      if (typeof pdfjsLib === "undefined") {
+        throw new Error("La librería pdf.js no está disponible sin conexión.");
+      }
+      pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+      const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+      let fullText = "";
+
+      for (let p = 1; p <= pdf.numPages; p++) {
+        const page = await pdf.getPage(p);
+        const content = await page.getTextContent();
+        // Group text items by Y coordinate (lines)
+        const linesMap = {};
+        for (const item of content.items) {
+          const y = Math.round(item.transform[5] / 3) * 3;
+          if (!linesMap[y]) linesMap[y] = [];
+          linesMap[y].push({ x: item.transform[4], str: item.str });
+        }
+        const sortedYs = Object.keys(linesMap).map(Number).sort((a, b) => b - a);
+        for (const y of sortedYs) {
+          const row = linesMap[y].sort((a, b) => a.x - b.x).map(i => i.str).join(" ").trim();
+          if (row) fullText += row + "\n";
+        }
+        fullText += "\n---PAGE---\n";
+      }
+
+      const lines = fullText.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+      const items = [];
+      let inSection = "";
+      let currentHolder = "Lucas";
+
+      const amountRegex = /(-?\d{1,3}(?:\.\d{3})+|-?\d+)$/;
+      const dateRegex = /(\d{2}\/\d{2}\/\d{2})/;
+
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i];
+        const up = line.toUpperCase();
+
+        // Skip informational lines
+        if (/^OBS\.:|^PAGINA:|^INFORMACIONES|^ADVERTENCIAS|PROPINA:|SU PAGO, GRACIAS|SALDO FINANCIADO|DEUDA ANTERIOR|DEUDA TOTAL|LINEA DE CREDITO|T\.A\.N\.|T\.A\.E\.|PAGO MINIMO|COMPRAS NO FINANCIAB/.test(up)) {
+          continue;
+        }
+        if (/^PAGOS$/.test(up)) { inSection = "PAGOS"; continue; }
+        if (/COMPRAS REALIZADAS EN EL EXTERIOR/.test(up)) { inSection = "EXTERIOR"; continue; }
+        if (/COMPRAS Y CARGOS REALIZADOS EN PARAGUAY/.test(up)) { inSection = "LOCAL"; continue; }
+        if (/PAGO DE SERVICIOS/.test(up)) { inSection = "SERVICIOS"; continue; }
+        if (/ADICIONAL:.*SILVANA/i.test(up) || /SERVIN, SILVANA/i.test(up)) { currentHolder = "Silvana"; continue; }
+        if (/ADICIONAL:.*LUCAS/i.test(up) || /BOSCARINO, LUCAS/i.test(up)) { currentHolder = "Lucas"; continue; }
+
+        if (inSection === "PAGOS") continue;
+
+        const amtMatch = line.match(amountRegex);
+        if (!amtMatch) continue;
+        const montoRaw = amtMatch[1].replace(/\./g, "");
+        const monto = parseInt(montoRaw, 10);
+        if (isNaN(monto) || monto === 0) continue;
+
+        // Avoid header summary lines with big totals or dates like 2026
+        if (/^(COMPRAS Y CARGOS DEL MES|DEUDA TOTAL|SALDO ACTUAL|DISPONIBLE|PAGO MINIMO|PTOS\.)/.test(up)) continue;
+
+        // Require either a date on the line or a recognizable transaction line
+        const dMatch = line.match(dateRegex);
+        const beforeAmt = line.slice(0, amtMatch.index).trim();
+        let desc = beforeAmt
+          .replace(/\d{2}\/\d{2}\/\d{2}/g, "")
+          .replace(/\b\d{6,10}\b/g, "")
+          .replace(/\bNO\b|\b10%\b/g, "")
+          .replace(/\s+/g, " ")
+          .trim();
+
+        // Filter out random small numeric-only artifacts
+        if (!desc || desc.length < 3 || /^LOC\.|^COTIZ|^LIQ\.MARCA/.test(desc.toUpperCase())) continue;
+
+        const fecha = dMatch ? dMatch[1].slice(0, 5) : "";
+        const categoria = categorizeItauItem(desc);
+        items.push({
+          fecha,
+          nombre: desc,
+          monto,
+          categoria,
+          titular: currentHolder
+        });
+      }
+
+      return items;
+    }
+
+    document.getElementById("tc-file-import").addEventListener("change", async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const ext = file.name.split(".").pop().toLowerCase();
+
+      if (ext === "pdf") {
+        try {
+          const buf = await file.arrayBuffer();
+          const parsed = await parseItauPdf(buf);
+          if (!parsed.length) {
+            alert("No se pudieron detectar movimientos en el PDF. Verificá que sea el extracto PDF de Itaú.");
+          } else {
+            state.tarjetaItems = parsed;
+            saveState();
+            renderAll();
+            alert(`PDF de Itaú procesado: ${parsed.length} movimientos cargados y auto-categorizados.`);
+          }
+        } catch (err) {
+          alert("Error al leer el PDF: " + err.message);
+        }
+        e.target.value = "";
+        return;
+      }
+
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          if (ext === "json") {
+            const arr = JSON.parse(reader.result);
+            if (Array.isArray(arr)) {
+              state.tarjetaItems = arr.map(it => ({
+                fecha: it.fecha || "",
+                nombre: it.nombre || it.concepto || "Consumo TC",
+                monto: Number(it.monto) || 0,
+                categoria: it.categoria || categorizeItauItem(it.nombre || it.concepto || "")
+              }));
+            }
+          } else {
+            const lines = String(reader.result).split(/\r?\n/).filter(l => l.trim());
+            const parsed = [];
+            lines.forEach((line, i) => {
+              if (i === 0 && /fecha|concepto|monto/i.test(line)) return;
+              const cols = line.split(/[,;]/);
+              if (cols.length >= 2) {
+                const nm = (cols[1] || "Consumo TC").trim();
+                parsed.push({
+                  fecha: (cols[0] || "").trim(),
+                  nombre: nm,
+                  monto: parseDots(cols[2] || cols[1]),
+                  categoria: (cols[3] || categorizeItauItem(nm)).trim()
+                });
+              }
+            });
+            if (parsed.length) state.tarjetaItems = parsed;
+          }
+          saveState();
+          renderAll();
+          alert("Extracto cargado: " + state.tarjetaItems.length + " transacciones.");
+        } catch (err) {
+          alert("No se pudo leer el archivo del extracto.");
+        }
+      };
+      reader.readAsText(file);
+      e.target.value = "";
+    });
+
+    attachDotFormat(document.getElementById("imp-monto"));
+    attachDotFormat(document.getElementById("cruce-saldo-real-input"));
+
+    document.getElementById("btn-add-imprevisto").addEventListener("click", () => {
+      const tipo = document.getElementById("imp-tipo").value;
+      const nombre = document.getElementById("imp-nombre").value.trim() || "Imprevisto";
+      const monto = parseDots(document.getElementById("imp-monto").value);
+      if (monto <= 0) { alert("Ingresá un monto mayor a 0."); return; }
+      if (!state.imprevistos) state.imprevistos = [];
+      state.imprevistos.push({ tipo, nombre, monto });
+      document.getElementById("imp-nombre").value = "";
+      document.getElementById("imp-monto").value = "";
+      saveState();
+      renderImprevistos();
+    });
+
+    document.querySelectorAll(".wizard-step").forEach(el => {
+      el.addEventListener("click", () => setWizardStep(Number(el.dataset.step)));
+    });
+    document.querySelectorAll("[data-goto-step]").forEach(btn => {
+      btn.addEventListener("click", () => setWizardStep(Number(btn.dataset.gotoStep)));
+    });
+
+    document.getElementById("btn-generate-pdf").addEventListener("click", openClosingPdfReport);
+    document.getElementById("btn-cierre-export-xlsx").addEventListener("click", () => {
+      document.getElementById("btn-export-xlsx").click();
+    });
+
+    document.getElementById("btn-confirm-cierre").addEventListener("click", () => {
+      const mk = getClosingMonthKey();
+      const nextMk = nextMonthKey(mk);
+      const m = calcCruceMetrics();
+      const realVal = parseDots(document.getElementById("cruce-saldo-real-input").value) || m.saldoRealCalc;
+
+      if (!confirm(`¿Confirmar el cierre de ${keyToLabel(mk, true)}?
+
+Nuevo Saldo actual: ${formatDots(realVal)} Gs
+El flujo pasará a arrancar en ${keyToLabel(nextMk, true)}.`)) {
+        return;
+      }
+
+      // Move any items marked as 'moved' to their targetMonth
+      Object.values(checklistState).forEach(st => {
+        if (st.status === "moved" && st.targetMonth && st.amount > 0) {
+          const dest = ensureMonthExtra(st.targetMonth);
+          if (st.tipo === "ingreso") dest.ingresos.push({ nombre: `${st.nombre} (desde ${keyToLabel(mk)})`, monto: st.amount });
+          else dest.gastos.push({ nombre: `${st.nombre} (desde ${keyToLabel(mk)})`, monto: st.amount });
+        }
+      });
+
+      // Remove closed month and advance rolling forecast
+      delete state.extrasPorMes[mk];
+      state.saldoInicial = realVal;
+      state.lastClosedMonth = mk;
+      state.startMonth = nextMk;
+      state.tarjetaItems = [];
+      state.imprevistos = [];
+      checklistState = {};
+
+      syncMonths();
+      saveState();
+      renderAll();
+      setWizardStep(1);
+      alert(`¡Cierre completado! Nuevo Saldo actual (fin de ${keyToLabel(mk, true)}): ${formatDots(realVal)} Gs. La proyección ahora arranca en ${keyToLabel(nextMk, true)}.`);
     });
 
     // Export / Import
