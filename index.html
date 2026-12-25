@@ -2114,19 +2114,39 @@
       }));
     }
 
+        function normalizeIsoDate(m) {
+      const raw = String(m.isoDate || "").trim();
+      const isoMatch = raw.match(/^(\d{4}-\d{2}-\d{2})/);
+      if (isoMatch) return isoMatch[1];
+
+      const parsed = new Date(raw);
+      if (!isNaN(parsed.getTime())) {
+        const y = parsed.getFullYear();
+        const mo = String(parsed.getMonth() + 1).padStart(2, "0");
+        const d = String(parsed.getDate()).padStart(2, "0");
+        return `${y}-${mo}-${d}`;
+      }
+
+      const f = String(m.fecha || "").trim().match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+      if (f) return `${f[3]}-${f[2]}-${f[1]}`;
+
+      return "";
+    }
+
     function getMovFiltered() {
       const from = document.getElementById("mov-from-date").value;
       const to = document.getElementById("mov-to-date").value;
       const holder = document.getElementById("mov-holder-filter").value;
 
       return movAllItems
+        .map(m => ({ ...m, _iso: normalizeIsoDate(m) }))
         .filter(m => {
-          if (from && m.isoDate < from) return false;
-          if (to && m.isoDate > to) return false;
+          if (from && m._iso && m._iso < from) return false;
+          if (to && m._iso && m._iso > to) return false;
           if (holder !== "all" && m.titular !== holder) return false;
           return true;
         })
-        .sort((a, b) => (b.isoDate + " " + b.hora).localeCompare(a.isoDate + " " + a.hora));
+        .sort((a, b) => (b._iso + " " + b.hora).localeCompare(a._iso + " " + a.hora));
     }
 
     function renderMovimientoMensual() {
