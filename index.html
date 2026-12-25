@@ -131,6 +131,7 @@
       transition: background 0.15s;
     }
     .btn:hover { background: var(--olive-dark); }
+    .btn:disabled { opacity: 0.6; cursor: wait; }
     .btn-secondary {
       background: var(--surface-2);
       color: var(--text);
@@ -151,7 +152,7 @@
     }
     .btn-danger:hover { background: #3a1f1f; }
     .btn-sm { padding: 5px 10px; font-size: 0.8rem; }
-    input[type="text"], input[type="month"], select {
+    input[type="text"], input[type="month"], input[type="date"], select {
       background: var(--surface-2);
       color: var(--text);
       border: 1px solid var(--border);
@@ -357,6 +358,63 @@
       padding: 14px;
       margin-bottom: 14px;
     }
+    /* Movimiento Mensual (Itaú Live) */
+    .mov-filters {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 10px;
+      margin-top: 12px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+    }
+    .mov-cat-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 8px;
+      font-size: 0.85rem;
+    }
+    .mov-bar-wrap {
+      flex: 1;
+      height: 7px;
+      background: var(--surface-2);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .mov-bar {
+      height: 100%;
+      background: var(--mustard);
+      border-radius: 999px;
+    }
+    .mov-tx {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 12px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      margin-bottom: 8px;
+    }
+    .mov-tx-info { min-width: 190px; flex: 1; }
+    .mov-tx-shop { font-weight: 600; font-size: 0.9rem; }
+    .mov-tx-meta { font-size: 0.76rem; color: var(--muted); margin-top: 2px; }
+    .mov-tx-right {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+    .mov-tx-right select { width: auto; min-width: 175px; padding: 5px 8px; font-size: 0.8rem; }
+    .mov-tx-amt {
+      font-weight: 700;
+      font-size: 0.92rem;
+      min-width: 112px;
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+    }
     @media (max-width: 720px) {
       .wizard-steps { grid-template-columns: 1fr 1fr; }
       .chk-row, .row-form-tc { grid-template-columns: 1fr; }
@@ -371,6 +429,7 @@
         <button class="tab-btn active" data-tab="resumen">Resumen</button>
         <button class="tab-btn" data-tab="proyeccion">Proyección 5 años</button>
         <button class="tab-btn" data-tab="fijos">Fijos mensuales</button>
+        <button class="tab-btn" data-tab="movimiento">Movimiento mensual</button>
         <button class="tab-btn" data-tab="tarjeta">Tarjetas &amp; Cierre de Mes</button>
       </nav>
     </div>
@@ -491,7 +550,54 @@
       </div>
     </section>
 
-    <!-- TAB 4: TARJETAS & CIERRE DE MES (4 PASOS) -->
+    <!-- TAB 4 (NUEVA): MOVIMIENTO MENSUAL (CICLO EN VIVO ITAÚ) -->
+    <section id="tab-movimiento" class="tab-panel">
+      <div class="card">
+        <div class="section-title" style="margin-bottom:4px;">
+          <div>
+            <span>Movimiento mensual — Ciclo Itaú en vivo</span>
+            <div class="kpi-label" id="mov-sync-info" style="margin-top:2px; margin-bottom:0;">Última sync: cargando...</div>
+          </div>
+          <button type="button" class="btn btn-mustard" id="btn-mov-sync">Sincronizar ahora</button>
+        </div>
+
+        <div class="mov-filters">
+          <div>
+            <label class="kpi-label" for="mov-from-date" style="display:block;">Desde</label>
+            <input type="date" id="mov-from-date" value="2026-12-18" />
+          </div>
+          <div>
+            <label class="kpi-label" for="mov-to-date" style="display:block;">Hasta</label>
+            <input type="date" id="mov-to-date" value="2027-01-17" />
+          </div>
+          <div>
+            <label class="kpi-label" for="mov-holder-filter" style="display:block;">Tarjeta</label>
+            <select id="mov-holder-filter">
+              <option value="all">Todas las tarjetas</option>
+              <option value="Lucas">Lucas (2707)</option>
+              <option value="Silvana">Silvana (7774)</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div class="kpi-grid" id="mov-kpi-grid"></div>
+
+      <div class="card">
+        <div class="section-title">Gasto del ciclo por categoría (Gs.)</div>
+        <div id="mov-cat-breakdown"></div>
+      </div>
+
+      <div class="card">
+        <div class="section-title">
+          <span>Transacciones detectadas</span>
+          <span class="badge badge-cat" id="mov-count-badge">0 mov.</span>
+        </div>
+        <div id="mov-tx-list"></div>
+      </div>
+    </section>
+
+    <!-- TAB 5: TARJETAS & CIERRE DE MES (4 PASOS) -->
     <section id="tab-tarjeta" class="tab-panel">
       <div class="card">
         <div class="section-title">
@@ -727,7 +833,7 @@
     }
 
     let currentStep = 1;
-    let checklistState = {}; // id -> { status: 'confirmed'|'moved'|'discarded', amount, targetMonth, tipo, nombre, source }
+    let checklistState = {};
 
     let state = defaultState();
     let expandedMonth = null;
@@ -1465,6 +1571,9 @@
         document.querySelectorAll(".tab-panel").forEach(p => p.classList.remove("active"));
         btn.classList.add("active");
         document.getElementById(`tab-${btn.dataset.tab}`).classList.add("active");
+        if (btn.dataset.tab === "movimiento" && !movLoadedOnce) {
+          syncItauMovimientos();
+        }
       });
     });
 
@@ -1543,7 +1652,6 @@
       }
     });
 
-
     function categorizeItauItem(nombre) {
       const n = String(nombre || "").toUpperCase();
       if (/BIGGIE|SUP\.|SUPER|GRAN VIA|STOCK|SALEMMA|PEDIDOS YA-MERCADO|MERCADO|S6-LOS LAURELES|DTO\. ITAU SUPERMERCADO|DTO\. ITAU BIGGIE/.test(n)) return "Supermercado";
@@ -1567,7 +1675,6 @@
       for (let p = 1; p <= pdf.numPages; p++) {
         const page = await pdf.getPage(p);
         const content = await page.getTextContent();
-        // Group text items by Y coordinate (lines)
         const linesMap = {};
         for (const item of content.items) {
           const y = Math.round(item.transform[5] / 3) * 3;
@@ -1594,7 +1701,6 @@
         const line = lines[i];
         const up = line.toUpperCase();
 
-        // Skip informational lines
         if (/^OBS\.:|^PAGINA:|^INFORMACIONES|^ADVERTENCIAS|PROPINA:|SU PAGO, GRACIAS|SALDO FINANCIADO|DEUDA ANTERIOR|DEUDA TOTAL|LINEA DE CREDITO|T\.A\.N\.|T\.A\.E\.|PAGO MINIMO|COMPRAS NO FINANCIAB/.test(up)) {
           continue;
         }
@@ -1613,10 +1719,8 @@
         const monto = parseInt(montoRaw, 10);
         if (isNaN(monto) || monto === 0) continue;
 
-        // Avoid header summary lines with big totals or dates like 2026
         if (/^(COMPRAS Y CARGOS DEL MES|DEUDA TOTAL|SALDO ACTUAL|DISPONIBLE|PAGO MINIMO|PTOS\.)/.test(up)) continue;
 
-        // Require either a date on the line or a recognizable transaction line
         const dMatch = line.match(dateRegex);
         const beforeAmt = line.slice(0, amtMatch.index).trim();
         let desc = beforeAmt
@@ -1626,7 +1730,6 @@
           .replace(/\s+/g, " ")
           .trim();
 
-        // Filter out random small numeric-only artifacts
         if (!desc || desc.length < 3 || /^LOC\.|^COTIZ|^LIQ\.MARCA/.test(desc.toUpperCase())) continue;
 
         const fecha = dMatch ? dMatch[1].slice(0, 5) : "";
@@ -1743,14 +1846,10 @@
       const m = calcCruceMetrics();
       const realVal = parseDots(document.getElementById("cruce-saldo-real-input").value) || m.saldoRealCalc;
 
-      if (!confirm(`¿Confirmar el cierre de ${keyToLabel(mk, true)}?
-
-Nuevo Saldo actual: ${formatDots(realVal)} Gs
-El flujo pasará a arrancar en ${keyToLabel(nextMk, true)}.`)) {
+      if (!confirm(`¿Confirmar el cierre de ${keyToLabel(mk, true)}?\n\nNuevo Saldo actual: ${formatDots(realVal)} Gs\nEl flujo pasará a arrancar en ${keyToLabel(nextMk, true)}.`)) {
         return;
       }
 
-      // Move any items marked as 'moved' to their targetMonth
       Object.values(checklistState).forEach(st => {
         if (st.status === "moved" && st.targetMonth && st.amount > 0) {
           const dest = ensureMonthExtra(st.targetMonth);
@@ -1759,7 +1858,6 @@ El flujo pasará a arrancar en ${keyToLabel(nextMk, true)}.`)) {
         }
       });
 
-      // Remove closed month and advance rolling forecast
       delete state.extrasPorMes[mk];
       state.saldoInicial = realVal;
       state.lastClosedMonth = mk;
@@ -1841,7 +1939,6 @@ El flujo pasará a arrancar en ${keyToLabel(nextMk, true)}.`)) {
             const wb = XLSX.read(new Uint8Array(reader.result), { type: "array" });
             let loaded = false;
 
-            // 1. Formato propio de la app ("Fijos")
             if (wb.Sheets["Fijos"]) {
               const data = XLSX.utils.sheet_to_json(wb.Sheets["Fijos"]);
               state.ingresosFijos = [];
@@ -1855,9 +1952,7 @@ El flujo pasará a arrancar en ${keyToLabel(nextMk, true)}.`)) {
                 else if (tipo.includes("gas")) state.gastosFijos.push({ nombre, monto });
               });
               loaded = true;
-            }
-            // 2. Planilla original ("GastosIngresos mensuales fijos")
-            else if (wb.Sheets["GastosIngresos mensuales fijos"]) {
+            } else if (wb.Sheets["GastosIngresos mensuales fijos"]) {
               const rows = XLSX.utils.sheet_to_json(wb.Sheets["GastosIngresos mensuales fijos"], { header: 1, defval: "" });
               state.ingresosFijos = [];
               state.gastosFijos = [];
@@ -1880,7 +1975,6 @@ El flujo pasará a arrancar en ${keyToLabel(nextMk, true)}.`)) {
               loaded = true;
             }
 
-            // 3. Balance inicial y movimientos extraordinarios desde "Proyeccion de Ingresos y Egreso"
             let extraIngCount = 0;
             let extraGasCount = 0;
             if (wb.Sheets["Proyeccion de Ingresos y Egreso"]) {
@@ -1932,7 +2026,6 @@ El flujo pasará a arrancar en ${keyToLabel(nextMk, true)}.`)) {
                 }
 
                 if (currentMonth && inSection) {
-                  // Ingresos extraordinarios (columnas A y B -> índices 0 y 1)
                   const ingName = c0;
                   const ingVal = Number(r[1]);
                   if (ingName && !isNaN(ingVal) && ingVal !== 0) {
@@ -1943,7 +2036,6 @@ El flujo pasará a arrancar en ${keyToLabel(nextMk, true)}.`)) {
                     }
                   }
 
-                  // Egresos extraordinarios (columnas D y E -> índices 3 y 4)
                   const gasName = String(r[3] || "").trim();
                   const gasVal = Number(r[4]);
                   if (gasName && !isNaN(gasVal) && gasVal !== 0) {
@@ -1974,6 +2066,191 @@ El flujo pasará a arrancar en ${keyToLabel(nextMk, true)}.`)) {
       }
       e.target.value = "";
     });
+
+    // =========================================================================
+    // MÓDULO AISLADO: MOVIMIENTO MENSUAL (ITAU_MOVIMIENTOS EN VIVO)
+    // =========================================================================
+    const ITAU_API_URL = "https://script.google.com/macros/s/AKfycbzj8JwvJ1L0puebEdfe95GaXXZ2kfsCEsC1o4ebPzGWqvom5wDmbj_Ai3XoM5MV6i7KrQ/exec";
+    const MOV_OVERRIDE_KEY = "itau_cat_overrides_v1";
+    const MOV_DATES_KEY = "itau_cycle_dates_v1";
+    const MOV_CATEGORIES = [
+      "Restaurantes / Delivery",
+      "Supermercado",
+      "Transporte / Combustible",
+      "Farmacia / Salud",
+      "Servicios / Suscripciones",
+      "Compras / Gaming",
+      "Otros"
+    ];
+
+    let movAllItems = [];
+    let movLoadedOnce = false;
+    let movOverrides = loadMovJson(MOV_OVERRIDE_KEY, {});
+    const movSavedDates = loadMovJson(MOV_DATES_KEY, null);
+    if (movSavedDates) {
+      if (movSavedDates.from) document.getElementById("mov-from-date").value = movSavedDates.from;
+      if (movSavedDates.to) document.getElementById("mov-to-date").value = movSavedDates.to;
+    }
+
+    function loadMovJson(key, fallback) {
+      try {
+        const raw = localStorage.getItem(key);
+        return raw ? JSON.parse(raw) : fallback;
+      } catch (e) { return fallback; }
+    }
+
+    function isMovGs(moneda) {
+      return String(moneda || "Gs.").toUpperCase().includes("GS");
+    }
+
+    function fmtMovUsd(n) {
+      return "USD " + Number(n || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    function saveMovDates() {
+      localStorage.setItem(MOV_DATES_KEY, JSON.stringify({
+        from: document.getElementById("mov-from-date").value,
+        to: document.getElementById("mov-to-date").value
+      }));
+    }
+
+    function getMovFiltered() {
+      const from = document.getElementById("mov-from-date").value;
+      const to = document.getElementById("mov-to-date").value;
+      const holder = document.getElementById("mov-holder-filter").value;
+
+      return movAllItems
+        .filter(m => {
+          if (from && m.isoDate < from) return false;
+          if (to && m.isoDate > to) return false;
+          if (holder !== "all" && m.titular !== holder) return false;
+          return true;
+        })
+        .sort((a, b) => (b.isoDate + " " + b.hora).localeCompare(a.isoDate + " " + a.hora));
+    }
+
+    function renderMovimientoMensual() {
+      const items = getMovFiltered();
+      let totalGs = 0, totalUsd = 0, lucasGs = 0, silvanaGs = 0;
+      const byCat = {};
+
+      items.forEach(m => {
+        const cat = movOverrides[m.id] || m.categoria || "Otros";
+        if (isMovGs(m.moneda)) {
+          totalGs += m.monto;
+          if (m.titular === "Lucas") lucasGs += m.monto;
+          if (m.titular === "Silvana") silvanaGs += m.monto;
+          byCat[cat] = (byCat[cat] || 0) + m.monto;
+        } else {
+          totalUsd += m.monto;
+        }
+      });
+
+      document.getElementById("mov-count-badge").textContent = `${items.length} mov.`;
+
+      document.getElementById("mov-kpi-grid").innerHTML = `
+        <div class="card" style="margin-bottom:0;">
+          <div class="kpi-label">Total ciclo (Gs.)</div>
+          <div class="kpi-value accent">${formatDots(totalGs)} Gs</div>
+        </div>
+        <div class="card" style="margin-bottom:0;">
+          <div class="kpi-label">Lucas (2707)</div>
+          <div class="kpi-value">${formatDots(lucasGs)} Gs</div>
+          <div class="kpi-label" style="margin-top:4px; margin-bottom:0;">${totalGs ? Math.round((lucasGs / totalGs) * 100) : 0}% del total Gs.</div>
+        </div>
+        <div class="card" style="margin-bottom:0;">
+          <div class="kpi-label">Silvana (7774)</div>
+          <div class="kpi-value">${formatDots(silvanaGs)} Gs</div>
+          <div class="kpi-label" style="margin-top:4px; margin-bottom:0;">${totalGs ? Math.round((silvanaGs / totalGs) * 100) : 0}% del total Gs.</div>
+        </div>
+        ${totalUsd > 0 ? `
+        <div class="card" style="margin-bottom:0;">
+          <div class="kpi-label">Total en USD</div>
+          <div class="kpi-value pos">${fmtMovUsd(totalUsd)}</div>
+        </div>` : ""}
+      `;
+
+      const catBox = document.getElementById("mov-cat-breakdown");
+      const sortedCats = Object.entries(byCat).sort((a, b) => b[1] - a[1]);
+      if (!sortedCats.length) {
+        catBox.innerHTML = `<div class="kpi-label">Sin gastos en Gs. en este rango de fechas.</div>`;
+      } else {
+        catBox.innerHTML = sortedCats.map(([cat, val]) => {
+          const pct = totalGs ? Math.round((val / totalGs) * 100) : 0;
+          return `
+            <div class="mov-cat-row">
+              <div style="min-width:170px;">${cat}</div>
+              <div class="mov-bar-wrap"><div class="mov-bar" style="width:${pct}%"></div></div>
+              <div style="min-width:130px; text-align:right; font-weight:600; font-variant-numeric:tabular-nums;">${formatDots(val)} Gs (${pct}%)</div>
+            </div>
+          `;
+        }).join("");
+      }
+
+      const listBox = document.getElementById("mov-tx-list");
+      if (!items.length) {
+        listBox.innerHTML = `<div class="kpi-label" style="padding:10px 0;">No hay transacciones en el rango seleccionado.</div>`;
+        return;
+      }
+
+      listBox.innerHTML = "";
+      items.forEach(m => {
+        const currentCat = movOverrides[m.id] || m.categoria || "Otros";
+        const catOptions = MOV_CATEGORIES.includes(currentCat)
+          ? MOV_CATEGORIES
+          : [currentCat, ...MOV_CATEGORIES];
+
+        const row = document.createElement("div");
+        row.className = "mov-tx";
+        row.innerHTML = `
+          <div class="mov-tx-info">
+            <div class="mov-tx-shop">${m.comercio}</div>
+            <div class="mov-tx-meta">${m.fecha} ${m.hora} · <span class="badge badge-cat">${m.titular} (${m.tarjeta})</span></div>
+          </div>
+          <div class="mov-tx-right">
+            <select>
+              ${catOptions.map(c => `<option value="${c}" ${c === currentCat ? "selected" : ""}>${c}</option>`).join("")}
+            </select>
+            <div class="mov-tx-amt">${isMovGs(m.moneda) ? formatDots(m.monto) + " Gs" : fmtMovUsd(m.monto)}</div>
+          </div>
+        `;
+        row.querySelector("select").addEventListener("change", (e) => {
+          movOverrides[m.id] = e.target.value;
+          localStorage.setItem(MOV_OVERRIDE_KEY, JSON.stringify(movOverrides));
+          renderMovimientoMensual();
+        });
+        listBox.appendChild(row);
+      });
+    }
+
+    async function syncItauMovimientos() {
+      const btn = document.getElementById("btn-mov-sync");
+      const info = document.getElementById("mov-sync-info");
+      btn.disabled = true;
+      btn.textContent = "Sincronizando...";
+      try {
+        const res = await fetch(ITAU_API_URL, { cache: "no-store" });
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        const data = await res.json();
+        movAllItems = Array.isArray(data.movimientos) ? data.movimientos : [];
+        movLoadedOnce = true;
+        const dt = new Date(data.updatedAt || Date.now()).toLocaleString("es-PY", {
+          day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit"
+        });
+        info.textContent = `Última sync: ${dt} · ${movAllItems.length} registros en hoja`;
+        renderMovimientoMensual();
+      } catch (err) {
+        info.textContent = "Error al sincronizar: " + err.message;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Sincronizar ahora";
+      }
+    }
+
+    document.getElementById("btn-mov-sync").addEventListener("click", syncItauMovimientos);
+    document.getElementById("mov-from-date").addEventListener("change", () => { saveMovDates(); renderMovimientoMensual(); });
+    document.getElementById("mov-to-date").addEventListener("change", () => { saveMovDates(); renderMovimientoMensual(); });
+    document.getElementById("mov-holder-filter").addEventListener("change", renderMovimientoMensual);
 
     loadState();
     renderAll();
