@@ -975,6 +975,7 @@
           inp.addEventListener("input", () => {
             arr[idx].nombre = inp.value;
             saveState();
+            if (typeof renderMovimientoMensual === "function") renderMovimientoMensual();
           });
         }
       });
@@ -2073,15 +2074,52 @@
     const ITAU_API_URL = "https://script.google.com/macros/s/AKfycbzj8JwvJ1L0puebEdfe95GaXXZ2kfsCEsC1o4ebPzGWqvom5wDmbj_Ai3XoM5MV6i7KrQ/exec";
     const MOV_OVERRIDE_KEY = "itau_cat_overrides_v1";
     const MOV_DATES_KEY = "itau_cycle_dates_v1";
-    const MOV_CATEGORIES = [
-      "Restaurantes / Delivery",
-      "Supermercado",
-      "Transporte / Combustible",
-      "Farmacia / Salud",
-      "Servicios / Suscripciones",
-      "Compras / Gaming",
-      "Otros"
-    ];
+    function getMovCategories() {
+      const fijos = (state.gastosFijos || [])
+        .map(g => String(g.nombre || "").trim())
+        .filter(Boolean);
+      const unique = [...new Set(fijos)];
+      if (!unique.includes("Otros")) unique.push("Otros");
+      return unique.length > 1
+        ? unique
+        : ["Supermercado", "Restaurantes / Delivery", "Transporte / Combustible", "Farmacia / Salud", "Servicios / Suscripciones", "Otros"];
+    }
+
+    function getMovBudgetMap() {
+      const map = {};
+      (state.gastosFijos || []).forEach(g => {
+        const name = String(g.nombre || "").trim();
+        if (!name) return;
+        map[name] = (map[name] || 0) + (Number(g.monto) || 0);
+      });
+      return map;
+    }
+
+    function formatMovDateTime(m) {
+      const dias = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"];
+      let diaStr = "";
+      let fechaStr = "";
+      const iso = normalizeIsoDate(m);
+
+      if (iso) {
+        const [y, mo, d] = iso.split("-").map(Number);
+        const dt = new Date(y, mo - 1, d);
+        if (!isNaN(dt.getTime())) {
+          diaStr = dias[dt.getDay()];
+          fechaStr = `${String(d).padStart(2, "0")}/${String(mo).padStart(2, "0")}/${y}`;
+        }
+      }
+      if (!fechaStr && m.fecha) {
+        const fm = String(m.fecha).match(/(\d{2}\/\d{2}\/\d{4})/);
+        fechaStr = fm ? fm[1] : String(m.fecha).trim();
+      }
+
+      const rawHora = String(m.hora || "").trim();
+      const hm = rawHora.match(/(\d{1,2}:\d{2})/);
+      const horaStr = hm ? hm[1].padStart(5, "0") : "";
+
+      return [diaStr, fechaStr, horaStr].filter(Boolean).join(" ");
+    }
 
     let movAllItems = [];
     let movLoadedOnce = false;
@@ -2151,8 +2189,15 @@
 
     function renderMovimientoMensual() {
       const items = getMovFiltered();
+      const movCategories = getMovCategories();
+      const budgetMap = getMovBudgetMap();
+
       let totalGs = 0, totalUsd = 0, lucasGs = 0, silvanaGs = 0;
       const byCat = {};
+
+      Object.keys(budgetMap).forEach(cat => {
+        byCat[cat] = 0;
+      });
 
       items.forEach(m => {
         const cat = movOverrides[m.id] || m.categoria || "Otros";
@@ -2191,17 +2236,44 @@
       `;
 
       const catBox = document.getElementById("mov-cat-breakdown");
-      const sortedCats = Object.entries(byCat).sort((a, b) => b[1] - a[1]);
+      const sortedCats = Object.entries(byCat)
+        .filter(([cat, val]) => val > 0 || (budgetMap[cat] || 0) > 0)
+        .sort((a, b) => b[1] - a[1]);
+
       if (!sortedCats.length) {
-        catBox.innerHTML = `<div class="kpi-label">Sin gastos en Gs. en este rango de fechas.</div>`;
+        catBox.innerHTML = `<div class="kpi-label">Sin gastos en Gs. ni presupuestos definidos en Fijos mensuales.</div>`;
       } else {
         catBox.innerHTML = sortedCats.map(([cat, val]) => {
-          const pct = totalGs ? Math.round((val / totalGs) * 100) : 0;
+          const budget = budgetMap[cat] || 0;
+          const diff = budget - val;
+          const hasBudget = budget > 0;
+          const pct = hasBudget
+            ? Math.round((val / budget) * 100)
+            : (totalGs ? Math.round((val / totalGs) * 100) : 0);
+          const barWidth = Math.min(100, Math.max(0, pct));
+          const isOver = hasBudget && val > budget;
+          const barColor = isOver ? "var(--danger)" : (hasBudget ? "var(--olive)" : "var(--mustard)");
+
           return `
-            <div class="mov-cat-row">
-              <div style="min-width:170px;">${cat}</div>
-              <div class="mov-bar-wrap"><div class="mov-bar" style="width:${pct}%"></div></div>
-              <div style="min-width:130px; text-align:right; font-weight:600; font-variant-numeric:tabular-nums;">${formatDots(val)} Gs (${pct}%)</div>
+            <div style="margin-bottom:12px;">
+              <div class="mov-cat-row" style="margin-bottom:4px;">
+                <div style="min-width:170px; font-weight:600;">${cat}</div>
+                <div class="mov-bar-wrap">
+                  <div class="mov-bar" style="width:${barWidth}%; background:${barColor};"></div>
+                </div>
+                <div style="min-width:140px; text-align:right; font-weight:600; font-variant-numeric:tabular-nums;">
+                  ${formatDots(val)} Gs ${hasBudget ? `(${pct}%)` : ""}
+                </div>
+              </div>
+              <div style="display:flex; justify-content:space-between; font-size:0.76rem; color:var(--muted);">
+                <span>${hasBudget ? `Presupuesto fijo: ${formatDots(budget)} Gs` : "Sin presupuesto en Fijos"}</span>
+                ${hasBudget
+                  ? `<span style="color:${isOver ? "var(--danger)" : "#8fb858"}; font-weight:600;">
+                       ${isOver ? `Excedido: ${formatDots(Math.abs(diff))} Gs` : `Disponible: ${formatDots(diff)} Gs`}
+                     </span>`
+                  : `<span>${totalGs ? Math.round((val / totalGs) * 100) : 0}% del ciclo</span>`
+                }
+              </div>
             </div>
           `;
         }).join("");
@@ -2216,16 +2288,18 @@
       listBox.innerHTML = "";
       items.forEach(m => {
         const currentCat = movOverrides[m.id] || m.categoria || "Otros";
-        const catOptions = MOV_CATEGORIES.includes(currentCat)
-          ? MOV_CATEGORIES
-          : [currentCat, ...MOV_CATEGORIES];
+        const catOptions = movCategories.includes(currentCat)
+          ? movCategories
+          : [currentCat, ...movCategories];
+
+        const fechaHoraLimpia = formatMovDateTime(m);
 
         const row = document.createElement("div");
         row.className = "mov-tx";
         row.innerHTML = `
           <div class="mov-tx-info">
             <div class="mov-tx-shop">${m.comercio}</div>
-            <div class="mov-tx-meta">${m.fecha} ${m.hora} · <span class="badge badge-cat">${m.titular} (${m.tarjeta})</span></div>
+            <div class="mov-tx-meta">${fechaHoraLimpia} · <span class="badge badge-cat">${m.titular} (${m.tarjeta})</span></div>
           </div>
           <div class="mov-tx-right">
             <select>
