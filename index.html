@@ -2159,6 +2159,39 @@
       return "";
     }
 
+    function formatMovDateHora(m) {
+      const fRaw = String(m.fecha || "").trim();
+      const hRaw = String(m.hora || "").trim();
+      // Extract dd/mm/yyyy or dd/mm if present, else use normalized _iso
+      let fClean = "";
+      const fMatch = fRaw.match(/(\d{1,2}\/\d{1,2}(?:\/\d{2,4})?)/);
+      if (fMatch) {
+        fClean = fMatch[1];
+      } else if (m._iso) {
+        const parts = m._iso.split("-");
+        if (parts.length === 3) fClean = `${parts[2]}/${parts[1]}/${parts[0]}`;
+      } else {
+        fClean = fRaw;
+      }
+
+      let hClean = "";
+      const hMatch = hRaw.match(/(\d{1,2}:\d{2})/);
+      if (hMatch) {
+        hClean = hMatch[1];
+      } else {
+        const hInF = fRaw.match(/(\d{1,2}:\d{2})/);
+        if (hInF) hClean = hInF[1];
+        else if (hRaw.includes("T")) {
+          const dt = new Date(hRaw);
+          if (!isNaN(dt.getTime())) {
+            hClean = `${String(dt.getHours()).padStart(2, "0")}:${String(dt.getMinutes()).padStart(2, "0")}`;
+          }
+        }
+      }
+
+      return [fClean, hClean].filter(Boolean).join(" ");
+    }
+
     function getMovFiltered() {
       const from = document.getElementById("mov-from-date").value;
       const to = document.getElementById("mov-to-date").value;
@@ -2238,17 +2271,40 @@
       `;
 
       const catBox = document.getElementById("mov-cat-breakdown");
-      const sortedCats = Object.entries(byCat).sort((a, b) => b[1] - a[1]);
+      const budgetMap = {};
+      (state.gastosFijos || []).forEach(g => {
+        const nm = String(g.nombre || "").trim();
+        if (nm) budgetMap[nm] = (budgetMap[nm] || 0) + (Number(g.monto) || 0);
+      });
+
+      const allCatNames = new Set([...Object.keys(byCat), ...Object.keys(budgetMap)]);
+      const sortedCats = Array.from(allCatNames)
+        .map(cat => [cat, byCat[cat] || 0, budgetMap[cat] || 0])
+        .filter(([, val, bud]) => val > 0 || bud > 0)
+        .sort((a, b) => (b[1] - a[1]) || (b[2] - a[2]));
+
       if (!sortedCats.length) {
         catBox.innerHTML = `<div class="kpi-label">Sin gastos en Gs. en este rango de fechas.</div>`;
       } else {
-        catBox.innerHTML = sortedCats.map(([cat, val]) => {
-          const pct = totalGs ? Math.round((val / totalGs) * 100) : 0;
+        catBox.innerHTML = sortedCats.map(([cat, val, bud]) => {
+          const pct = bud > 0 ? Math.round((val / bud) * 100) : (totalGs ? Math.round((val / totalGs) * 100) : 0);
+          const barW = Math.min(100, pct);
+          const diff = bud - val;
+          const over = bud > 0 && val > bud;
+          const barColor = over ? "var(--danger)" : "var(--mustard)";
+          const budgetInfo = bud > 0
+            ? `<div style="font-size:0.74rem; color:${over ? "var(--danger)" : "var(--muted)"}; margin-top:2px;">
+                 Presupuesto: ${formatDots(bud)} Gs · ${over ? "Excedido por " + formatDots(Math.abs(diff)) : "Disponible: " + formatDots(diff)} Gs (${pct}%)
+               </div>`
+            : `<div style="font-size:0.74rem; color:var(--muted); margin-top:2px;">Sin presupuesto fijo · ${totalGs ? Math.round((val / totalGs) * 100) : 0}% del total</div>`;
           return `
-            <div class="mov-cat-row">
-              <div style="min-width:170px;">${cat}</div>
-              <div class="mov-bar-wrap"><div class="mov-bar" style="width:${pct}%"></div></div>
-              <div style="min-width:130px; text-align:right; font-weight:600; font-variant-numeric:tabular-nums;">${formatDots(val)} Gs (${pct}%)</div>
+            <div style="margin-bottom:10px;">
+              <div class="mov-cat-row" style="margin-bottom:2px;">
+                <div style="min-width:170px; font-weight:500;">${cat}</div>
+                <div class="mov-bar-wrap"><div class="mov-bar" style="width:${barW}%; background:${barColor};"></div></div>
+                <div style="min-width:130px; text-align:right; font-weight:600; font-variant-numeric:tabular-nums;">${formatDots(val)} Gs</div>
+              </div>
+              ${budgetInfo}
             </div>
           `;
         }).join("");
@@ -2291,7 +2347,7 @@
               <span>${m.comercio}</span>
               ${isVerified ? "" : `<span class="badge badge-tc">A verificar</span>`}
             </div>
-            <div class="mov-tx-meta">${m.fecha} ${m.hora} · <span class="badge badge-cat">${m.titular} (${m.tarjeta})</span></div>
+            <div class="mov-tx-meta">${formatMovDateHora(m)} · <span class="badge badge-cat">${m.titular} (${m.tarjeta})</span></div>
           </div>
           <div class="mov-tx-right">
             <select>
