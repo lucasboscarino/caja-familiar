@@ -10,28 +10,43 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <style>
     :root {
-      --bg: #121412;
-      --surface: #1b1e1b;
-      --surface-2: #242924;
-      --border: #2f362f;
-      --text: #eef0ea;
-      --muted: #9aa396;
+      --bg: #0c0e0b;
+      --bg-grad-1: rgba(107, 127, 62, 0.22);
+      --bg-grad-2: rgba(212, 166, 58, 0.14);
+      --surface: rgba(25, 29, 24, 0.68);
+      --surface-solid: #181c17;
+      --surface-2: rgba(36, 42, 35, 0.58);
+      --border: rgba(255, 255, 255, 0.08);
+      --border-strong: rgba(255, 255, 255, 0.14);
+      --text: #f2f4ef;
+      --muted: #a1aa9d;
       --olive: #6b7f3e;
+      --olive-light: #8ea657;
       --olive-dark: #4f5f2c;
       --mustard: #d4a63a;
-      --danger: #d95d5d;
-      --radius: 10px;
+      --danger: #e06c6c;
+      --radius: 16px;
+      --radius-sm: 10px;
+      --blur: blur(18px);
+      --shadow: 0 12px 36px rgba(0, 0, 0, 0.42);
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
-      background: var(--bg);
+      background:
+        radial-gradient(900px 600px at 12% 8%, var(--bg-grad-1), transparent 60%),
+        radial-gradient(750px 550px at 88% 12%, var(--bg-grad-2), transparent 58%),
+        radial-gradient(800px 600px at 50% 95%, rgba(107, 127, 62, 0.12), transparent 60%),
+        var(--bg);
+      background-attachment: fixed;
       color: var(--text);
       line-height: 1.45;
       min-height: 100vh;
     }
     header {
-      background: var(--surface);
+      background: rgba(16, 19, 15, 0.72);
+      backdrop-filter: var(--blur);
+      -webkit-backdrop-filter: var(--blur);
       border-bottom: 1px solid var(--border);
       padding: 14px 18px;
       position: sticky;
@@ -53,13 +68,14 @@
       letter-spacing: 0.2px;
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: 10px;
     }
     h1 .dot {
       width: 10px;
       height: 10px;
       border-radius: 50%;
       background: var(--mustard);
+      box-shadow: 0 0 12px rgba(212, 166, 58, 0.7);
       display: inline-block;
     }
     nav {
@@ -68,26 +84,28 @@
       flex-wrap: wrap;
     }
     .tab-btn {
-      background: transparent;
+      background: rgba(255, 255, 255, 0.03);
       color: var(--muted);
       border: 1px solid var(--border);
-      padding: 7px 13px;
-      border-radius: 8px;
-      font-size: 0.88rem;
+      padding: 7px 14px;
+      border-radius: 999px;
+      font-size: 0.86rem;
       font-weight: 500;
       cursor: pointer;
-      transition: all 0.15s ease;
+      backdrop-filter: blur(8px);
+      transition: all 0.18s ease;
     }
-    .tab-btn:hover { color: var(--text); border-color: var(--olive); }
+    .tab-btn:hover { color: var(--text); border-color: rgba(142, 166, 87, 0.55); background: rgba(255, 255, 255, 0.06); }
     .tab-btn.active {
-      background: var(--olive);
+      background: linear-gradient(135deg, rgba(107, 127, 62, 0.92), rgba(79, 95, 44, 0.92));
       color: #fff;
-      border-color: var(--olive);
+      border-color: rgba(255, 255, 255, 0.18);
+      box-shadow: 0 4px 16px rgba(107, 127, 62, 0.35);
     }
     main {
       max-width: 1120px;
       margin: 0 auto;
-      padding: 20px 18px 40px;
+      padding: 22px 18px 44px;
     }
     .tab-panel { display: none; }
     .tab-panel.active { display: block; }
@@ -99,15 +117,18 @@
     }
     .card {
       background: var(--surface);
+      backdrop-filter: var(--blur);
+      -webkit-backdrop-filter: var(--blur);
       border: 1px solid var(--border);
       border-radius: var(--radius);
-      padding: 16px;
+      padding: 18px;
       margin-bottom: 16px;
+      box-shadow: var(--shadow);
     }
-    .kpi-label { font-size: 0.8rem; color: var(--muted); margin-bottom: 6px; }
-    .kpi-value { font-size: 1.35rem; font-weight: 700; color: var(--text); }
+    .kpi-label { font-size: 0.78rem; color: var(--muted); margin-bottom: 6px; letter-spacing: 0.2px; }
+    .kpi-value { font-size: 1.4rem; font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; }
     .kpi-value.accent { color: var(--mustard); }
-    .kpi-value.pos { color: #8fb858; }
+    .kpi-value.pos { color: #9ec968; }
     .kpi-value.neg { color: var(--danger); }
     .section-title {
       font-size: 1rem;
@@ -120,50 +141,55 @@
       gap: 8px;
     }
     .btn {
-      background: var(--olive);
+      background: linear-gradient(135deg, var(--olive), var(--olive-dark));
       color: #fff;
-      border: none;
-      padding: 8px 13px;
-      border-radius: 7px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      padding: 8px 14px;
+      border-radius: var(--radius-sm);
       font-size: 0.85rem;
       font-weight: 500;
       cursor: pointer;
-      transition: background 0.15s;
+      transition: all 0.15s ease;
     }
-    .btn:hover { background: var(--olive-dark); }
-    .btn:disabled { opacity: 0.6; cursor: wait; }
+    .btn:hover { filter: brightness(1.08); transform: translateY(-1px); }
+    .btn:disabled { opacity: 0.6; cursor: wait; transform: none; }
     .btn-secondary {
-      background: var(--surface-2);
+      background: rgba(255, 255, 255, 0.05);
       color: var(--text);
       border: 1px solid var(--border);
+      backdrop-filter: blur(8px);
     }
-    .btn-secondary:hover { border-color: var(--olive); }
+    .btn-secondary:hover { border-color: rgba(142, 166, 87, 0.55); background: rgba(255, 255, 255, 0.09); }
     .btn-mustard {
-      background: var(--mustard);
-      color: #151714;
+      background: linear-gradient(135deg, #e0b44a, #c2952c);
+      color: #141712;
       font-weight: 600;
+      border-color: rgba(255, 255, 255, 0.22);
+      box-shadow: 0 4px 14px rgba(212, 166, 58, 0.28);
     }
     .btn-danger {
-      background: transparent;
-      color: var(--danger);
-      border: 1px solid #4a2a2a;
-      padding: 5px 9px;
+      background: rgba(217, 93, 93, 0.08);
+      color: #f08e8e;
+      border: 1px solid rgba(217, 93, 93, 0.35);
+      padding: 5px 10px;
       font-size: 0.8rem;
     }
-    .btn-danger:hover { background: #3a1f1f; }
-    .btn-sm { padding: 5px 10px; font-size: 0.8rem; }
+    .btn-danger:hover { background: rgba(217, 93, 93, 0.2); }
+    .btn-sm { padding: 5px 11px; font-size: 0.8rem; }
     input[type="text"], input[type="month"], input[type="date"], select {
-      background: var(--surface-2);
+      background: rgba(16, 20, 15, 0.65);
       color: var(--text);
       border: 1px solid var(--border);
-      border-radius: 7px;
-      padding: 7px 10px;
+      border-radius: var(--radius-sm);
+      padding: 8px 11px;
       font-size: 0.88rem;
       width: 100%;
+      transition: border-color 0.15s, background 0.15s;
     }
     input:focus, select:focus {
       outline: none;
       border-color: var(--mustard);
+      background: rgba(16, 20, 15, 0.88);
     }
     .num-input { text-align: right; font-variant-numeric: tabular-nums; }
     .row-form {
@@ -185,16 +211,16 @@
       font-size: 0.86rem;
     }
     th, td {
-      padding: 9px 10px;
+      padding: 10px 10px;
       border-bottom: 1px solid var(--border);
       text-align: left;
     }
-    th { color: var(--muted); font-weight: 600; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.4px; }
+    th { color: var(--muted); font-weight: 600; font-size: 0.76rem; text-transform: uppercase; letter-spacing: 0.5px; }
     td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
     .table-wrap { overflow-x: auto; }
     .detail-row td {
-      background: #161916;
-      padding: 12px 14px;
+      background: rgba(12, 15, 11, 0.62);
+      padding: 14px;
     }
     .detail-grid {
       display: grid;
@@ -209,18 +235,21 @@
       margin-bottom: 6px;
     }
     .notice {
-      background: rgba(212, 166, 58, 0.1);
+      background: rgba(212, 166, 58, 0.12);
+      backdrop-filter: blur(10px);
       border: 1px solid rgba(212, 166, 58, 0.35);
-      color: #f0d792;
-      padding: 10px 14px;
-      border-radius: 8px;
+      color: #f3dc9b;
+      padding: 11px 15px;
+      border-radius: 12px;
       font-size: 0.86rem;
       margin-bottom: 16px;
     }
     .io-footer {
       margin-top: 24px;
-      padding: 14px 16px;
+      padding: 14px 18px;
       background: var(--surface);
+      backdrop-filter: var(--blur);
+      -webkit-backdrop-filter: var(--blur);
       border: 1px solid var(--border);
       border-radius: var(--radius);
       display: flex;
@@ -228,6 +257,7 @@
       align-items: center;
       justify-content: space-between;
       gap: 10px;
+      box-shadow: var(--shadow);
     }
     .io-footer .io-label {
       font-size: 0.82rem;
@@ -241,7 +271,8 @@
     }
     .chart-box {
       width: 100%;
-      height: 210px;
+      height: 220px;
+      display: block;
       margin-top: 6px;
     }
     .two-col {
@@ -263,7 +294,7 @@
     .wizard-step {
       background: var(--surface-2);
       border: 1px solid var(--border);
-      border-radius: 8px;
+      border-radius: 12px;
       padding: 10px 12px;
       font-size: 0.8rem;
       color: var(--muted);
@@ -272,10 +303,10 @@
     }
     .wizard-step .ws-num {
       display: inline-flex;
-      width: 20px;
-      height: 20px;
+      width: 21px;
+      height: 21px;
       border-radius: 50%;
-      background: var(--border);
+      background: rgba(255, 255, 255, 0.08);
       color: var(--text);
       align-items: center;
       justify-content: center;
@@ -284,17 +315,18 @@
       margin-right: 6px;
     }
     .wizard-step.active {
-      border-color: var(--mustard);
+      border-color: rgba(212, 166, 58, 0.6);
       color: var(--text);
-      background: rgba(212, 166, 58, 0.08);
+      background: rgba(212, 166, 58, 0.12);
     }
     .wizard-step.active .ws-num {
       background: var(--mustard);
       color: #121412;
     }
     .wizard-step.done {
-      border-color: var(--olive);
-      color: #cfe0b0;
+      border-color: rgba(142, 166, 87, 0.55);
+      color: #d6e6b8;
+      background: rgba(107, 127, 62, 0.14);
     }
     .wizard-step.done .ws-num {
       background: var(--olive);
@@ -304,29 +336,29 @@
     .step-panel.active { display: block; }
     .badge {
       display: inline-block;
-      padding: 2px 8px;
+      padding: 2px 9px;
       border-radius: 999px;
       font-size: 0.72rem;
       font-weight: 600;
     }
-    .badge-ing { background: rgba(143, 184, 88, 0.18); color: #a9d173; }
-    .badge-gas { background: rgba(217, 93, 93, 0.18); color: #ec8a8a; }
-    .badge-tc  { background: rgba(212, 166, 58, 0.18); color: #e8c468; }
-    .badge-cat { background: var(--surface-2); color: var(--muted); border: 1px solid var(--border); }
+    .badge-ing { background: rgba(158, 201, 104, 0.16); color: #b4dc82; border: 1px solid rgba(158, 201, 104, 0.25); }
+    .badge-gas { background: rgba(224, 108, 108, 0.16); color: #f29a9a; border: 1px solid rgba(224, 108, 108, 0.25); }
+    .badge-tc  { background: rgba(212, 166, 58, 0.16); color: #ecc970; border: 1px solid rgba(212, 166, 58, 0.28); }
+    .badge-cat { background: rgba(255, 255, 255, 0.05); color: var(--muted); border: 1px solid var(--border); }
     .chk-row {
       display: grid;
       grid-template-columns: 1.6fr 1fr 1.1fr auto;
       gap: 8px;
       align-items: center;
-      padding: 8px 10px;
+      padding: 9px 11px;
       background: var(--surface-2);
       border: 1px solid var(--border);
-      border-radius: 8px;
+      border-radius: 12px;
       margin-bottom: 8px;
     }
     .chk-row.discarded { opacity: 0.45; text-decoration: line-through; }
-    .chk-row.moved { border-color: var(--mustard); }
-    .chk-row.confirmed { border-color: var(--olive); }
+    .chk-row.moved { border-color: rgba(212, 166, 58, 0.6); }
+    .chk-row.confirmed { border-color: rgba(142, 166, 87, 0.5); }
     .chk-actions { display: flex; gap: 4px; flex-wrap: wrap; }
     .row-form-tc {
       display: grid;
@@ -352,9 +384,9 @@
       margin-bottom: 12px;
     }
     .summary-box {
-      background: #161916;
+      background: rgba(16, 20, 15, 0.56);
       border: 1px solid var(--border);
-      border-radius: 8px;
+      border-radius: 12px;
       padding: 14px;
       margin-bottom: 14px;
     }
@@ -376,14 +408,14 @@
     }
     .mov-bar-wrap {
       flex: 1;
-      height: 7px;
-      background: var(--surface-2);
+      height: 8px;
+      background: rgba(255, 255, 255, 0.06);
       border-radius: 999px;
       overflow: hidden;
     }
     .mov-bar {
       height: 100%;
-      background: var(--mustard);
+      background: linear-gradient(90deg, var(--olive-light), var(--mustard));
       border-radius: 999px;
     }
     .mov-tx {
@@ -392,15 +424,17 @@
       align-items: center;
       justify-content: space-between;
       gap: 10px;
-      padding: 10px 12px;
+      padding: 11px 13px;
       background: var(--surface-2);
       border: 1px solid var(--border);
-      border-radius: 8px;
+      border-radius: 12px;
       margin-bottom: 8px;
+      transition: border-color 0.15s ease;
     }
+    .mov-tx:hover { border-color: var(--border-strong); }
     .mov-tx.unverified {
-      border-color: rgba(212, 166, 58, 0.65);
-      background: rgba(212, 166, 58, 0.06);
+      border-color: rgba(212, 166, 58, 0.55);
+      background: rgba(212, 166, 58, 0.08);
     }
     .mov-tx-info { min-width: 190px; flex: 1; }
     .mov-tx-shop { font-weight: 600; font-size: 0.9rem; display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
@@ -411,7 +445,7 @@
       align-items: center;
       gap: 8px;
     }
-    .mov-tx-right select { width: auto; min-width: 175px; padding: 5px 8px; font-size: 0.8rem; }
+    .mov-tx-right select { width: auto; min-width: 175px; padding: 6px 9px; font-size: 0.8rem; }
     .mov-tx-amt {
       font-weight: 700;
       font-size: 0.92rem;
@@ -428,7 +462,7 @@
     .mov-list-header select {
       width: auto;
       min-width: 180px;
-      padding: 5px 9px;
+      padding: 6px 10px;
       font-size: 0.82rem;
     }
     @media (max-width: 720px) {
@@ -478,7 +512,7 @@
 
       <div class="card">
         <div class="section-title">Evolución del saldo acumulado (<span id="chart-range-label">Dic 2026 – Ene 2031</span>)</div>
-        <svg id="summary-chart" class="chart-box" viewBox="0 0 900 200" preserveAspectRatio="none"></svg>
+        <svg id="summary-chart" class="chart-box" viewBox="0 0 900 220" preserveAspectRatio="xMidYMid meet"></svg>
       </div>
 
       <div class="card">
@@ -948,16 +982,31 @@
       const minV = Math.min(0, ...vals);
       const maxV = Math.max(1, ...vals);
       const range = maxV - minV || 1;
-      const w = 900, h = 200, pad = 20;
-      const pts = rows.map((r, i) => {
-        const x = pad + (i / (rows.length - 1)) * (w - pad * 2);
+      const w = 900, h = 220, pad = 24;
+      const coords = rows.map((r, i) => {
+        const denom = rows.length > 1 ? rows.length - 1 : 1;
+        const x = pad + (i / denom) * (w - pad * 2);
         const y = h - pad - ((r.saldo - minV) / range) * (h - pad * 2);
-        return `${x.toFixed(1)},${y.toFixed(1)}`;
-      }).join(" ");
+        return { x, y, label: r.label, saldo: r.saldo };
+      });
+      const pts = coords.map(c => `${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(" ");
+      const areaPts = `${coords[0].x.toFixed(1)},${(h - pad).toFixed(1)} ${pts} ${coords[coords.length - 1].x.toFixed(1)},${(h - pad).toFixed(1)}`;
       const zeroY = h - pad - ((0 - minV) / range) * (h - pad * 2);
+      const step = Math.max(1, Math.floor(coords.length / 8));
+      const dots = coords.filter((_, i) => i === 0 || i === coords.length - 1 || i % step === 0)
+        .map(c => `<circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="4.5" fill="#d4a63a" stroke="#141813" stroke-width="2"><title>${c.label}: ${formatDots(c.saldo)} Gs</title></circle>`)
+        .join("");
       svg.innerHTML = `
-        <line x1="${pad}" y1="${zeroY}" x2="${w - pad}" y2="${zeroY}" stroke="#2f362f" stroke-dasharray="4 4" />
-        <polyline fill="none" stroke="#d4a63a" stroke-width="2.5" points="${pts}" />
+        <defs>
+          <linearGradient id="glassAreaGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#d4a63a" stop-opacity="0.32" />
+            <stop offset="100%" stop-color="#6b7f3e" stop-opacity="0.02" />
+          </linearGradient>
+        </defs>
+        <line x1="${pad}" y1="${zeroY.toFixed(1)}" x2="${w - pad}" y2="${zeroY.toFixed(1)}" stroke="rgba(255,255,255,0.12)" stroke-dasharray="4 4" />
+        <polygon fill="url(#glassAreaGrad)" points="${areaPts}" />
+        <polyline fill="none" stroke="#d4a63a" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" points="${pts}" />
+        ${dots}
       `;
     }
 
