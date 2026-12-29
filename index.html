@@ -687,13 +687,6 @@
             <input type="text" id="card-item-nombre" placeholder="Comercio / concepto" />
             <input type="text" inputmode="numeric" id="card-item-monto" class="num-input" placeholder="Monto (Gs)" />
             <select id="card-item-cat">
-              <option value="Supermercado">Supermercado</option>
-              <option value="Restaurantes y Delivery">Restaurantes y Delivery</option>
-              <option value="Servicios y Telecom">Servicios y Telecom</option>
-              <option value="Salud y Farmacia">Salud y Farmacia</option>
-              <option value="Transporte y Combustible">Transporte y Combustible</option>
-              <option value="Suscripciones y Ocio">Suscripciones y Ocio</option>
-              <option value="Compras / Casa">Compras / Casa</option>
               <option value="Otros">Otros</option>
             </select>
             <button class="btn" id="btn-add-card-item">Agregar</button>
@@ -837,11 +830,15 @@
     const MONTH_NAMES = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
 
     const MONTH_FULL = ["Enero","Febrero","Marzo","Abril","Mayo","Junio","Julio","Agosto","Septiembre","Octubre","Noviembre","Diciembre"];
-    const TC_CATEGORIES = [
-      "Supermercado", "Restaurantes y Delivery", "Servicios y Telecom",
-      "Salud y Farmacia", "Transporte y Combustible", "Suscripciones y Ocio",
-      "Compras / Casa", "Otros"
-    ];
+
+    function getSharedCategories() {
+      const fijos = (state.gastosFijos || [])
+        .map(g => String(g.nombre || "").trim())
+        .filter(Boolean);
+      const unique = [...new Set(fijos)];
+      if (!unique.includes("Otros")) unique.push("Otros");
+      return unique;
+    }
 
     function keyToLabel(key, full = false) {
       const [y, m] = key.split("-").map(Number);
@@ -1046,6 +1043,7 @@
           inp.addEventListener("input", () => {
             arr[idx].nombre = inp.value;
             saveState();
+            renderTarjeta();
             if (typeof renderMovimientoMensual === "function") renderMovimientoMensual();
           });
         }
@@ -1215,22 +1213,34 @@
       const cnfLbl = document.getElementById("confirm-month-name");
       if (cnfLbl) cnfLbl.textContent = fullLabel;
 
+      const sharedCats = getSharedCategories();
+      const addCatSel = document.getElementById("card-item-cat");
+      if (addCatSel) {
+        const prevAdd = addCatSel.value;
+        addCatSel.innerHTML = sharedCats.map(c => `<option value="${c}">${c}</option>`).join("");
+        if (sharedCats.includes(prevAdd)) addCatSel.value = prevAdd;
+      }
+
       const box = document.getElementById("list-card-items");
       if (!box) return;
       if (!state.tarjetaItems.length) {
         box.innerHTML = `<div class="kpi-label" style="padding:8px 0;">Todavía no hay transacciones cargadas en el extracto de ${fullLabel}.</div>`;
       } else {
-        box.innerHTML = state.tarjetaItems.map((it, idx) => `
-          <div class="row-form-tc" style="margin-bottom:6px;">
-            <input type="text" value="${(it.fecha || "").replace(/"/g, '&quot;')}" placeholder="Fecha" data-card-idx="${idx}" data-card-field="fecha" />
-            <input type="text" value="${(it.nombre || "").replace(/"/g, '&quot;')}" data-card-idx="${idx}" data-card-field="nombre" />
-            <input type="text" inputmode="numeric" class="num-input" value="${formatDots(it.monto)}" data-card-idx="${idx}" data-card-field="monto" />
-            <select data-card-idx="${idx}" data-card-field="categoria">
-              ${TC_CATEGORIES.map(c => `<option value="${c}" ${it.categoria === c ? "selected" : ""}>${c}</option>`).join("")}
-            </select>
-            <button class="btn btn-danger" data-card-del="${idx}">Eliminar</button>
-          </div>
-        `).join("");
+        box.innerHTML = state.tarjetaItems.map((it, idx) => {
+          const curCat = it.categoria || "Otros";
+          const rowCats = sharedCats.includes(curCat) ? sharedCats : [curCat, ...sharedCats];
+          return `
+            <div class="row-form-tc" style="margin-bottom:6px;">
+              <input type="text" value="${(it.fecha || "").replace(/"/g, '&quot;')}" placeholder="Fecha" data-card-idx="${idx}" data-card-field="fecha" />
+              <input type="text" value="${(it.nombre || "").replace(/"/g, '&quot;')}" data-card-idx="${idx}" data-card-field="nombre" />
+              <input type="text" inputmode="numeric" class="num-input" value="${formatDots(it.monto)}" data-card-idx="${idx}" data-card-field="monto" />
+              <select data-card-idx="${idx}" data-card-field="categoria">
+                ${rowCats.map(c => `<option value="${c}" ${curCat === c ? "selected" : ""}>${c}</option>`).join("")}
+              </select>
+              <button class="btn btn-danger" data-card-del="${idx}">Eliminar</button>
+            </div>
+          `;
+        }).join("");
       }
 
       box.querySelectorAll("input, select").forEach(inp => {
@@ -1727,110 +1737,138 @@
 
     function categorizeItauItem(nombre) {
       const n = String(nombre || "").toUpperCase();
-      if (/BIGGIE|SUP\.|SUPER|GRAN VIA|STOCK|SALEMMA|PEDIDOS YA-MERCADO|MERCADO|S6-LOS LAURELES|DTO\. ITAU SUPERMERCADO|DTO\. ITAU BIGGIE/.test(n)) return "Supermercado";
-      if (/PUNTOFARMA|PUNTO FARMA|FARMA|OAMI|DROGARIA|CLINICA|HOSPITAL|FARMACIA|LAB|MED/.test(n)) return "Salud y Farmacia";
-      if (/ANDE|ESSAP|PERSONAL|TIGO|CLARO|VOX|COPACO|SERVICIOS|IVA LEY 6380/.test(n)) return "Servicios y Telecom";
-      if (/PLAYSTATION|CARDTRADER|APPLE\.COM|SPOTIFY|NETFLIX|DISNEY|MAX|AMAZON|STEAM|NINTENDO|GIMNASIO|FORMA FISICA|CINE|PARKAVECDS/.test(n)) return "Suscripciones y Ocio";
-      if (/UBER|PETROBRAS|SHELL|COPETROL|ENEX|BR |ESTACION|PEAJE|DINAC|AISP|AIRBNB|GOL LINHAS|LATAM|FAST RENTALS/.test(n)) return "Transporte y Combustible";
-      if (/SICILIA|BILLY SMASH|KOGGI|KOGI|FARINA|CITADINO|GROSSO|HAVANNA|HAAGEN|REST\.|RESTAURANT|PIZZERIA|PANINI|JUANA Y LOS JUGOS|EUSTAQUIA|TABERNA|PEDIDOS YA|BARRACA|BELMONTE|PADOCA|PANIFICACAO|GODS PAN|MIENTRAS|CASA MARQUES/.test(n)) return "Restaurantes y Delivery";
-      if (/ZARA|H&M|UNIQLO|LA MACATERA|TIENDA|SHOPPING|MALL|TECNOCENTRO|TUPI|OLIER|MATALON/.test(n)) return "Compras / Casa";
+      const cats = getSharedCategories();
+      const pick = (patterns) => {
+        for (const p of patterns) {
+          const hit = cats.find(c => p.test(c.toUpperCase()));
+          if (hit) return hit;
+        }
+        return null;
+      };
+
+      if (/BIGGIE|SUP\.|SUPER|GRAN VIA|STOCK|SALEMMA|PEDIDOS YA-MERCADO|MERCADO|S6-LOS LAURELES|LA NEGRITA|CASA RICA|DTO\. ITAU SUPERMERCADO|DTO\. ITAU BIGGIE/.test(n)) {
+        return pick([/SUPER/, /MERCADO/]) || "Otros";
+      }
+      if (/PUNTOFARMA|PUNTO FARMA|FARMA|CATEDRAL|ASISMED|MESOESTETIC|FARMACIA|LAB|MED/.test(n)) {
+        return pick([/SALUD/, /FARMACIA/, /ASISMED/, /MED/]) || "Otros";
+      }
+      if (/ANDE|ESSAP|PERSONAL|TIGO|CLARO|VOX|COPACO|SEG\.DE CANC|IVA LEY 6380/.test(n)) {
+        return pick([/SERVICIO/, /TELECOM/, /ANDE/, /TIGO/, /PERSONAL/]) || "Otros";
+      }
+      if (/PLAYSTATION|GOOGLE\*YOUTUBE|APPLE\.COM|SPOTIFY|NETFLIX|DISNEY|MAX|AMAZON|STEAM|NINTENDO|GIMNASIO|FORMA FISICA|CINE|BOXOFFICCE|ARSENAL CUE/.test(n)) {
+        return pick([/SUSCRIP/, /OCIO/, /ENTRET/, /STREAM/, /GIMNASIO/]) || "Otros";
+      }
+      if (/UBER|PETROBRAS|SHELL|COPETROL|ENEX|ESTACION|PEAJE|FAST RENTALS|BAHIA PARKING|DINAC|AIRBNB|GOL LINHAS|LATAM/.test(n)) {
+        return pick([/TRANSP/, /COMB/, /AUTO/, /UBER/, /VIAJE/]) || "Otros";
+      }
+      if (/SICILIA|GROSSO|HAVANNA|HAAGEN|CHAVAL|KILKENNY|LOMILITOS|LOMITERIA|12 LEÑAS|CAFE DE ACA|MASTIKA|ÑA VIRGINIA|DOÑA ANGELA|CHIPERIA|GODS PAN|PEDIDOS YA|OUTBACK|IL PICCOLO|BACIO DI LATTE|DTO\. ITAU.*GASTRONOMIA/.test(n)) {
+        return pick([/REST/, /DELIVERY/, /COMIDA/, /GASTRO/, /SALIDA/]) || "Otros";
+      }
+      if (/TUPI|ACHON|FERREX|HERRAJES|PRINTOS|KONEXT|ZARA|H&M|UNIQLO|SHOPPING|MALL/.test(n)) {
+        return pick([/COMPRA/, /CASA/, /HOGAR/, /MUEBLE/, /ROPA/]) || "Otros";
+      }
       return "Otros";
     }
 
-// Reemplazo directo de parseItauPdf() dentro de tu index.html actual
-async function parseItauPdf(arrayBuffer) {
-  if (typeof pdfjsLib === "undefined") {
-    throw new Error("La librería pdf.js no está disponible sin conexión.");
-  }
-  pdfjsLib.GlobalWorkerOptions.workerSrc =
-    "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
-  const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
-  const items = [];
-  let currentHolder = "Lucas";
-
-  const skipLineRe = /^(OBS\.|PAGINA:|INFORMACIONES|ADVERTENCIAS|SU PAGO|SALDO FINANCIADO|DEUDA ANTERIOR|DEUDA TOTAL|LINEA DE CREDITO|T\.A\.N\.|T\.A\.E\.|PAGO MINIMO|COMPRAS NO FINANCIAB|D[IÍ]AS MORA|PR[ÓO]XIMAS CUOTAS|ANTE CONSULTAS|EN CASO DE|ESTE PRODUCTO|SEG[ÚU]N RESOLUCI|EL PAGO M[ÍI]NIMO|34352001\d+|1048\d|1049\d)/i;
-  const amountEndRe = /(-?\d{1,3}(?:\.\d{3})+|-?\d+)$/;
-  const dateRe = /(\d{2}\/\d{2}\/\d{2})/;
-
-  for (let p = 1; p <= pdf.numPages; p++) {
-    const page = await pdf.getPage(p);
-    const content = await page.getTextContent();
-    const linesMap = {};
-    for (const item of content.items) {
-      const y = Math.round(item.transform[5] / 3) * 3;
-      if (!linesMap[y]) linesMap[y] = [];
-      linesMap[y].push({ x: item.transform[4], str: item.str });
-    }
-    const sortedYs = Object.keys(linesMap).map(Number).sort((a, b) => b - a);
-    const pageLines = sortedYs
-      .map(y => linesMap[y].sort((a, b) => a.x - b.x).map(i => i.str).join(" ").trim())
-      .filter(Boolean);
-
-    let inTable = false;
-    let inSection = "";
-
-    for (let i = 0; i < pageLines.length; i++) {
-      const line = pageLines[i];
-      const up = line.toUpperCase();
-
-      if (/SERVIN,\s*SILVANA|0186\s*7774/i.test(up)) currentHolder = "Silvana";
-      if (/BOSCARINO,\s*LUCAS|0213\s*2707/i.test(up)) currentHolder = "Lucas";
-
-      // Activar lectura recién al entrar a la tabla de movimientos
-      if (/FEC\.\s*OPERACION|DETALLE.*MONTO/i.test(up)) {
-        inTable = true;
-        continue;
+    async function parseItauPdf(arrayBuffer) {
+      if (typeof pdfjsLib === "undefined") {
+        throw new Error("La librería pdf.js no está disponible sin conexión.");
       }
-      if (!inTable) continue;
+      pdfjsLib.GlobalWorkerOptions.workerSrc =
+        "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+      const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+      const items = [];
+      let currentHolder = "Lucas";
 
-      // Cortar lectura al salir de la tabla
-      if (/^PAGINA:|^PR[ÓO]XIMAS CUOTAS|^D[IÍ]AS MORA|^ANTE CONSULTAS|^SU PAGO/i.test(up)) {
-        inTable = false;
-        continue;
+      const skipRe = /^(OBS\.|INFORMACIONES|ADVERTENCIAS|SU PAGO|SALDO FINANCIADO|DEUDA ANTERIOR|DEUDA TOTAL|LINEA DE CREDITO|T\.A\.N\.|T\.A\.E\.|PAGO MINIMO|COMPRAS NO FINANCIAB|D[IÍ]AS MORA|PR[ÓO]XIMAS CUOTAS|ANTE CONSULTAS|EN CASO DE|ESTE PRODUCTO|SEG[ÚU]N RESOLUCI|EL PAGO M[ÍI]NIMO|34352001\d+|1048\d|1049\d|CAACUPE|FERNANDO DE LA MORA|RETENER)/i;
+      const amountEndRe = /(-?\d{1,3}(?:\.\d{3})+|-?\d+)$/;
+      const dateRe = /(\d{2}\/\d{2}\/\d{2})/;
+      const isForeignAux = (u) => /^(LOC\.|LIQ\.MARCA|COTIZ\.|GS:|U\$:|US:|HELP\.UBER)/i.test(u);
+
+      for (let p = 1; p <= pdf.numPages; p++) {
+        const page = await pdf.getPage(p);
+        const content = await page.getTextContent();
+        const linesMap = {};
+        for (const item of content.items) {
+          const y = Math.round(item.transform[5] / 4) * 4;
+          if (!linesMap[y]) linesMap[y] = [];
+          linesMap[y].push({ x: item.transform[4], str: item.str });
+        }
+        const sortedYs = Object.keys(linesMap).map(Number).sort((a, b) => b - a);
+        const pageLines = sortedYs
+          .map(y => linesMap[y].sort((a, b) => a.x - b.x).map(i => i.str).join(" ").trim())
+          .filter(Boolean);
+
+        let inTable = false;
+        let inSection = "";
+        let pendingDesc = "";
+        let pendingFecha = "";
+
+        for (let i = 0; i < pageLines.length; i++) {
+          const line = pageLines[i];
+          const up = line.toUpperCase();
+
+          if (/SERVIN,\s*SILVANA|0186\s*7774/i.test(up)) currentHolder = "Silvana";
+          if (/BOSCARINO,\s*LUCAS|0213\s*2707/i.test(up)) currentHolder = "Lucas";
+
+          if (/FEC\.\s*OPERACION|N°\s*CUPON|DETALLE.*MONTO|COMPRAS\s+REALIZADAS\s+EN\s+EL\s+EXTERIOR|COMPRAS\s+Y\s+CARGOS\s+REALIZADOS\s+EN\s+PARAGUAY|PAGO\s+DE\s+SERVICIOS/i.test(up)) {
+            inTable = true;
+            if (/COMPRAS\s+REALIZADAS\s+EN\s+EL\s+EXTERIOR/i.test(up)) inSection = "EXTERIOR";
+            else if (/COMPRAS\s+Y\s+CARGOS\s+REALIZADOS\s+EN\s+PARAGUAY/i.test(up)) inSection = "LOCAL";
+            else if (/PAGO\s+DE\s+SERVICIOS/i.test(up)) inSection = "SERVICIOS";
+            pendingDesc = ""; pendingFecha = "";
+            continue;
+          }
+          if (!inTable) continue;
+
+          if (/^PAGINA:|^PR[ÓO]XIMAS CUOTAS|^D[IÍ]AS MORA|^ANTE CONSULTAS|^EN CASO DE CONSTATAR/i.test(up)) {
+            inTable = false;
+            pendingDesc = ""; pendingFecha = "";
+            continue;
+          }
+          if (/^PAGOS$/i.test(up)) { inSection = "PAGOS"; continue; }
+          if (inSection === "PAGOS" || skipRe.test(up)) continue;
+
+          const amtMatch = line.match(amountEndRe);
+          const dMatch = line.match(dateRe);
+          const cleaned = line
+            .replace(amountEndRe, "")
+            .replace(/\d{2}\/\d{2}\/\d{2}/g, "")
+            .replace(/\b\d{5,10}\b/g, "")
+            .replace(/\bNO\b|\b10%\b|\b\d{2}\/\d{2}\b/g, "")
+            .replace(/\s+/g, " ")
+            .trim();
+
+          if (!amtMatch) {
+            if (!isForeignAux(up) && cleaned.length >= 3) {
+              pendingDesc = cleaned;
+              if (dMatch) pendingFecha = dMatch[1].slice(0, 5);
+            }
+            continue;
+          }
+
+          const monto = parseInt(amtMatch[1].replace(/\./g, ""), 10);
+          if (isNaN(monto) || monto === 0) continue;
+          if (Math.abs(monto) < 100 && !/DAYLIC|IVA/i.test(up)) continue;
+
+          let desc = (!isForeignAux(cleaned.toUpperCase()) && cleaned.length >= 3) ? cleaned : pendingDesc;
+          let fecha = dMatch ? dMatch[1].slice(0, 5) : pendingFecha;
+
+          if (!desc || desc.length < 3 || isForeignAux(desc.toUpperCase())) continue;
+
+          items.push({
+            fecha,
+            nombre: desc,
+            monto,
+            categoria: categorizeItauItem(desc),
+            titular: currentHolder
+          });
+          pendingDesc = "";
+          pendingFecha = "";
+        }
       }
-      if (skipLineRe.test(up)) continue;
-
-      if (/^PAGOS$/i.test(up)) { inSection = "PAGOS"; continue; }
-      if (/COMPRAS\s+REALIZADAS\s+EN\s+EL\s+EXTERIOR/i.test(up)) { inSection = "EXTERIOR"; continue; }
-      if (/COMPRAS\s+Y\s+CARGOS\s+REALIZADOS\s+EN\s+PARAGUAY/i.test(up)) { inSection = "LOCAL"; continue; }
-      if (/PAGO\s+DE\s+SERVICIOS/i.test(up)) { inSection = "SERVICIOS"; continue; }
-
-      if (inSection === "PAGOS") continue;
-      if (/^(LOC\.|LIQ\.MARCA|COTIZ\.|GS:|U\$:|US:)/i.test(up)) continue;
-
-      // Ignorar líneas sin fecha ni cupón que son solo texto auxiliar
-      const hasDate = dateRe.test(line);
-      const hasCoupon = /\b\d{5,10}\b/.test(line);
-      const hasDto = /DTO\.\s*ITAU|IVA\s+LEY|SEG\.DE\s+CANC/i.test(up);
-      if (!hasDate && !hasCoupon && !hasDto) continue;
-
-      const amtMatch = line.match(amountEndRe);
-      if (!amtMatch) continue;
-      const monto = parseInt(amtMatch[1].replace(/\./g, ""), 10);
-      if (isNaN(monto) || monto === 0) continue;
-
-      const dMatch = line.match(dateRe);
-      const fecha = dMatch ? dMatch[1].slice(0, 5) : "";
-
-      let desc = line.slice(0, amtMatch.index)
-        .replace(/\d{2}\/\d{2}\/\d{2}/g, "")
-        .replace(/\b\d{5,10}\b/g, "")
-        .replace(/\bNO\b|\b10%\b|\b\d{2}\/\d{2}\b/g, "")
-        .replace(/\s+/g, " ")
-        .trim();
-
-      if (!desc || desc.length < 3) continue;
-      items.push({
-        fecha,
-        nombre: desc,
-        monto,
-        categoria: categorizeItauItem(desc),
-        titular: currentHolder
-      });
+      return items;
     }
-  }
-  return items;
-}
 
     document.getElementById("tc-file-import").addEventListener("change", async (e) => {
       const file = e.target.files[0];
@@ -2162,12 +2200,7 @@ async function parseItauPdf(arrayBuffer) {
     const MOV_VERIFIED_KEY = "itau_verified_ids_v1";
 
     function getMovCategories() {
-      const fijos = (state.gastosFijos || [])
-        .map(g => String(g.nombre || "").trim())
-        .filter(Boolean);
-      const unique = [...new Set(fijos)];
-      if (!unique.includes("Otros")) unique.push("Otros");
-      return unique;
+      return getSharedCategories();
     }
 
     let movAllItems = [];
@@ -2224,7 +2257,6 @@ async function parseItauPdf(arrayBuffer) {
     function formatMovDateHora(m) {
       const fRaw = String(m.fecha || "").trim();
       const hRaw = String(m.hora || "").trim();
-      // Extract dd/mm/yyyy or dd/mm if present, else use normalized _iso
       let fClean = "";
       const fMatch = fRaw.match(/(\d{1,2}\/\d{1,2}(?:\/\d{2,4})?)/);
       if (fMatch) {
