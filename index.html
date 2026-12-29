@@ -1737,87 +1737,100 @@
       return "Otros";
     }
 
-    async function parseItauPdf(arrayBuffer) {
-      if (typeof pdfjsLib === "undefined") {
-        throw new Error("La librería pdf.js no está disponible sin conexión.");
-      }
-      pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
-      const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
-      let fullText = "";
+// Reemplazo directo de parseItauPdf() dentro de tu index.html actual
+async function parseItauPdf(arrayBuffer) {
+  if (typeof pdfjsLib === "undefined") {
+    throw new Error("La librería pdf.js no está disponible sin conexión.");
+  }
+  pdfjsLib.GlobalWorkerOptions.workerSrc =
+    "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+  const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+  const items = [];
+  let currentHolder = "Lucas";
 
-      for (let p = 1; p <= pdf.numPages; p++) {
-        const page = await pdf.getPage(p);
-        const content = await page.getTextContent();
-        const linesMap = {};
-        for (const item of content.items) {
-          const y = Math.round(item.transform[5] / 3) * 3;
-          if (!linesMap[y]) linesMap[y] = [];
-          linesMap[y].push({ x: item.transform[4], str: item.str });
-        }
-        const sortedYs = Object.keys(linesMap).map(Number).sort((a, b) => b - a);
-        for (const y of sortedYs) {
-          const row = linesMap[y].sort((a, b) => a.x - b.x).map(i => i.str).join(" ").trim();
-          if (row) fullText += row + "\n";
-        }
-        fullText += "\n---PAGE---\n";
-      }
+  const skipLineRe = /^(OBS\.|PAGINA:|INFORMACIONES|ADVERTENCIAS|SU PAGO|SALDO FINANCIADO|DEUDA ANTERIOR|DEUDA TOTAL|LINEA DE CREDITO|T\.A\.N\.|T\.A\.E\.|PAGO MINIMO|COMPRAS NO FINANCIAB|D[IÍ]AS MORA|PR[ÓO]XIMAS CUOTAS|ANTE CONSULTAS|EN CASO DE|ESTE PRODUCTO|SEG[ÚU]N RESOLUCI|EL PAGO M[ÍI]NIMO|34352001\d+|1048\d|1049\d)/i;
+  const amountEndRe = /(-?\d{1,3}(?:\.\d{3})+|-?\d+)$/;
+  const dateRe = /(\d{2}\/\d{2}\/\d{2})/;
 
-      const lines = fullText.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
-      const items = [];
-      let inSection = "";
-      let currentHolder = "Lucas";
-
-      const amountRegex = /(-?\d{1,3}(?:\.\d{3})+|-?\d+)$/;
-      const dateRegex = /(\d{2}\/\d{2}\/\d{2})/;
-
-      for (let i = 0; i < lines.length; i++) {
-        const line = lines[i];
-        const up = line.toUpperCase();
-
-        if (/^OBS\.:|^PAGINA:|^INFORMACIONES|^ADVERTENCIAS|PROPINA:|SU PAGO, GRACIAS|SALDO FINANCIADO|DEUDA ANTERIOR|DEUDA TOTAL|LINEA DE CREDITO|T\.A\.N\.|T\.A\.E\.|PAGO MINIMO|COMPRAS NO FINANCIAB/.test(up)) {
-          continue;
-        }
-        if (/^PAGOS$/.test(up)) { inSection = "PAGOS"; continue; }
-        if (/COMPRAS REALIZADAS EN EL EXTERIOR/.test(up)) { inSection = "EXTERIOR"; continue; }
-        if (/COMPRAS Y CARGOS REALIZADOS EN PARAGUAY/.test(up)) { inSection = "LOCAL"; continue; }
-        if (/PAGO DE SERVICIOS/.test(up)) { inSection = "SERVICIOS"; continue; }
-        if (/ADICIONAL:.*SILVANA/i.test(up) || /SERVIN, SILVANA/i.test(up)) { currentHolder = "Silvana"; continue; }
-        if (/ADICIONAL:.*LUCAS/i.test(up) || /BOSCARINO, LUCAS/i.test(up)) { currentHolder = "Lucas"; continue; }
-
-        if (inSection === "PAGOS") continue;
-
-        const amtMatch = line.match(amountRegex);
-        if (!amtMatch) continue;
-        const montoRaw = amtMatch[1].replace(/\./g, "");
-        const monto = parseInt(montoRaw, 10);
-        if (isNaN(monto) || monto === 0) continue;
-
-        if (/^(COMPRAS Y CARGOS DEL MES|DEUDA TOTAL|SALDO ACTUAL|DISPONIBLE|PAGO MINIMO|PTOS\.)/.test(up)) continue;
-
-        const dMatch = line.match(dateRegex);
-        const beforeAmt = line.slice(0, amtMatch.index).trim();
-        let desc = beforeAmt
-          .replace(/\d{2}\/\d{2}\/\d{2}/g, "")
-          .replace(/\b\d{6,10}\b/g, "")
-          .replace(/\bNO\b|\b10%\b/g, "")
-          .replace(/\s+/g, " ")
-          .trim();
-
-        if (!desc || desc.length < 3 || /^LOC\.|^COTIZ|^LIQ\.MARCA/.test(desc.toUpperCase())) continue;
-
-        const fecha = dMatch ? dMatch[1].slice(0, 5) : "";
-        const categoria = categorizeItauItem(desc);
-        items.push({
-          fecha,
-          nombre: desc,
-          monto,
-          categoria,
-          titular: currentHolder
-        });
-      }
-
-      return items;
+  for (let p = 1; p <= pdf.numPages; p++) {
+    const page = await pdf.getPage(p);
+    const content = await page.getTextContent();
+    const linesMap = {};
+    for (const item of content.items) {
+      const y = Math.round(item.transform[5] / 3) * 3;
+      if (!linesMap[y]) linesMap[y] = [];
+      linesMap[y].push({ x: item.transform[4], str: item.str });
     }
+    const sortedYs = Object.keys(linesMap).map(Number).sort((a, b) => b - a);
+    const pageLines = sortedYs
+      .map(y => linesMap[y].sort((a, b) => a.x - b.x).map(i => i.str).join(" ").trim())
+      .filter(Boolean);
+
+    let inTable = false;
+    let inSection = "";
+
+    for (let i = 0; i < pageLines.length; i++) {
+      const line = pageLines[i];
+      const up = line.toUpperCase();
+
+      if (/SERVIN,\s*SILVANA|0186\s*7774/i.test(up)) currentHolder = "Silvana";
+      if (/BOSCARINO,\s*LUCAS|0213\s*2707/i.test(up)) currentHolder = "Lucas";
+
+      // Activar lectura recién al entrar a la tabla de movimientos
+      if (/FEC\.\s*OPERACION|DETALLE.*MONTO/i.test(up)) {
+        inTable = true;
+        continue;
+      }
+      if (!inTable) continue;
+
+      // Cortar lectura al salir de la tabla
+      if (/^PAGINA:|^PR[ÓO]XIMAS CUOTAS|^D[IÍ]AS MORA|^ANTE CONSULTAS|^SU PAGO/i.test(up)) {
+        inTable = false;
+        continue;
+      }
+      if (skipLineRe.test(up)) continue;
+
+      if (/^PAGOS$/i.test(up)) { inSection = "PAGOS"; continue; }
+      if (/COMPRAS\s+REALIZADAS\s+EN\s+EL\s+EXTERIOR/i.test(up)) { inSection = "EXTERIOR"; continue; }
+      if (/COMPRAS\s+Y\s+CARGOS\s+REALIZADOS\s+EN\s+PARAGUAY/i.test(up)) { inSection = "LOCAL"; continue; }
+      if (/PAGO\s+DE\s+SERVICIOS/i.test(up)) { inSection = "SERVICIOS"; continue; }
+
+      if (inSection === "PAGOS") continue;
+      if (/^(LOC\.|LIQ\.MARCA|COTIZ\.|GS:|U\$:|US:)/i.test(up)) continue;
+
+      // Ignorar líneas sin fecha ni cupón que son solo texto auxiliar
+      const hasDate = dateRe.test(line);
+      const hasCoupon = /\b\d{5,10}\b/.test(line);
+      const hasDto = /DTO\.\s*ITAU|IVA\s+LEY|SEG\.DE\s+CANC/i.test(up);
+      if (!hasDate && !hasCoupon && !hasDto) continue;
+
+      const amtMatch = line.match(amountEndRe);
+      if (!amtMatch) continue;
+      const monto = parseInt(amtMatch[1].replace(/\./g, ""), 10);
+      if (isNaN(monto) || monto === 0) continue;
+
+      const dMatch = line.match(dateRe);
+      const fecha = dMatch ? dMatch[1].slice(0, 5) : "";
+
+      let desc = line.slice(0, amtMatch.index)
+        .replace(/\d{2}\/\d{2}\/\d{2}/g, "")
+        .replace(/\b\d{5,10}\b/g, "")
+        .replace(/\bNO\b|\b10%\b|\b\d{2}\/\d{2}\b/g, "")
+        .replace(/\s+/g, " ")
+        .trim();
+
+      if (!desc || desc.length < 3) continue;
+      items.push({
+        fecha,
+        nombre: desc,
+        monto,
+        categoria: categorizeItauItem(desc),
+        titular: currentHolder
+      });
+    }
+  }
+  return items;
+}
 
     document.getElementById("tc-file-import").addEventListener("change", async (e) => {
       const file = e.target.files[0];
